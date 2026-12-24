@@ -1,0 +1,4689 @@
+local WindUI = loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Stats = game:GetService("Stats")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local MarketplaceService = game:GetService("MarketplaceService")
+local player = Players.LocalPlayer
+local scriptStartTime = os.clock()
+local HttpService = game:GetService("HttpService")
+local UserInputService = game:GetService("UserInputService")
+
+local HWID = "N/A"
+pcall(function() HWID = game:GetService("RbxAnalyticsService"):GetClientId() end)
+
+local platformOk, platformResult = pcall(function() return UserInputService:GetPlatform() end)
+local PLATFORM_NAME = "Unknown"
+if platformOk and platformResult then
+    local rawName = nil
+    pcall(function()
+        if typeof(platformResult) == "EnumItem" then rawName = platformResult.Name end
+    end)
+    rawName = tostring(rawName or platformResult)
+    PLATFORM_NAME = rawName:match("([^%.]+)$") or rawName
+end
+local PLATFORM_LABELS = {
+    Windows = "Windows", MacOS = "macOS", Linux = "Linux", Android = "Android",
+    IOS = "iOS", iOS = "iOS", Web = "Web", UWP = "Windows", None = "Unknown",
+    XboxOne = "Xbox", Xbox360 = "Xbox", PS3 = "PlayStation", PS4 = "PlayStation",
+    PS5 = "PlayStation", PSVita = "PlayStation",
+}
+PLATFORM_NAME = PLATFORM_LABELS[PLATFORM_NAME] or PLATFORM_NAME
+local DEVICE_NAME = "PC"
+if PLATFORM_NAME == "Android" or PLATFORM_NAME == "iOS" then
+    DEVICE_NAME = "Mobile"
+elseif PLATFORM_NAME == "Xbox" or PLATFORM_NAME == "PlayStation" then
+    DEVICE_NAME = "Console"
+end
+
+local executorOk, executorName = pcall(function()
+    if typeof(identifyexecutor) == "function" then return identifyexecutor() end
+    if typeof(getexecutorname) == "function" then return getexecutorname() end
+    return "Unknown"
+end)
+local EXECUTOR_NAME = executorOk and tostring(executorName) or "Unknown"
+
+local function sanitizeName(str) return tostring(str):gsub("%W", "") end
+local EXEC_DIR = "SlapRoyaleHub"
+local EXEC_FILE = EXEC_DIR .. "/ExecCount_" .. sanitizeName(HWID) .. ".txt"
+local EXEC_COUNT = 1
+pcall(function() if makefolder and isfolder and not isfolder(EXEC_DIR) then makefolder(EXEC_DIR) end end)
+pcall(function()
+    if isfile and isfile(EXEC_FILE) and readfile then
+        local data = HttpService:JSONDecode(readfile(EXEC_FILE))
+        EXEC_COUNT = (tonumber(data.Count) or 0) + 1
+    end
+    if writefile then
+        writefile(EXEC_FILE, HttpService:JSONEncode({ Count = EXEC_COUNT, HWID = HWID }))
+    end
+end)
+if EXEC_COUNT == 1 and type(_G) == "table" then
+    _G.SlapRoyaleExecCount = (_G.SlapRoyaleExecCount or 0) + 1
+    EXEC_COUNT = math.max(EXEC_COUNT, _G.SlapRoyaleExecCount)
+end
+
+local function formatRuntime()
+    local t = math.floor(os.clock() - scriptStartTime)
+    local h = math.floor(t / 3600)
+    local m = math.floor((t % 3600) / 60)
+    local sec = t % 60
+    if h > 0 then return string.format("%dh %02dm %02ds", h, m, sec) end
+    if m > 0 then return string.format("%dm %02ds", m, sec) end
+    return sec .. "s"
+end
+
+local gameName = "Slap Royale"
+local bgTransparency = 0.5
+local cachedBgLabel = nil
+local currentTheme = "Dark"
+local currentBackground = "None"
+local notificationsEnabled = true
+local Window = WindUI:CreateWindow({
+    Title = gameName .. " Hub OP",
+    Icon = "rbxassetid://15315284749",
+    Author = "by Scripter",
+    Folder = "SlapRoyaleHub",
+    Theme = "Dark",
+    Background = "rbxassetid://105921997410004",
+    BackgroundImageTransparency = bgTransparency
+})
+pcall(function() Window:SetBackgroundImageTransparency(bgTransparency) end)
+
+local function notify(title, content, isError)
+    if not notificationsEnabled then return end
+    WindUI:Notify({
+        Title = tostring(title),
+        Content = tostring(content),
+        Icon = isError and "rbxassetid://4483345998" or "rbxassetid://7733715400",
+        Duration = 4
+    })
+end
+
+local COLOR_WHITE       = Color3.fromRGB(255, 255, 255)
+local COLOR_RED         = Color3.fromRGB(255, 60, 60)
+local COLOR_GREEN       = Color3.fromRGB(80, 255, 120)
+local COLOR_LIGHT_GREEN = Color3.fromRGB(140, 255, 160)
+local COLOR_YELLOW      = Color3.fromRGB(255, 220, 60)
+local COLOR_LIGHT_RED   = Color3.fromRGB(255, 120, 120)
+local COLOR_DARK_RED    = Color3.fromRGB(160, 30, 30)
+local COLOR_DARK_GREEN  = Color3.fromRGB(0, 160, 0)
+local COLOR_CYAN        = Color3.fromRGB(80, 220, 255)
+local COLOR_BLACK       = Color3.fromRGB(0, 0, 0)
+local COLOR_DARK_YELLOW = Color3.fromRGB(150, 130, 0)
+local COLOR_DARK_PURPLE = Color3.fromRGB(130, 60, 180)
+
+-- ============ INFO TAB ============
+do -- INFO TAB
+    -- Let the window initialize before making the first tab
+    task.wait(0.5) 
+    local InfoTab = Window:Tab({ Title = "Info", Icon = "info" })
+    task.wait(0.5)
+
+    local function safeImage(url, fallback)
+        local s = tostring(url or "")
+        if s:match("^rbxassetid://") or s:match("^rbxthumb://") then return s end
+        return fallback
+    end
+
+    local function healthColor(hp)
+        hp = tonumber(hp) or 100
+        if hp <= 0 then return COLOR_DARK_RED
+        elseif hp <= 10 then return COLOR_RED
+        elseif hp <= 25 then return COLOR_LIGHT_RED
+        elseif hp <= 50 then return COLOR_YELLOW
+        elseif hp <= 75 then return COLOR_LIGHT_GREEN
+        else return COLOR_GREEN end
+    end
+
+    local faceImage = "rbxassetid://7734059095"
+    pcall(function()
+        faceImage = safeImage(Players:GetUserThumbnailAsync(
+            player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100), faceImage)
+    end)
+    local targetAvatarImage = "rbxassetid://7734059095"
+    pcall(function()
+        targetAvatarImage = safeImage(Players:GetUserThumbnailAsync(
+            7292254678, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100), targetAvatarImage)
+    end)
+
+    -- Variable moved up so updateInfo can see it
+    local statsHidden = false 
+
+    -- =================================================================
+    -- SECTION: Server & Player Information
+    -- =================================================================
+    local ServerSection = InfoTab:Section({ Title = "Server & Player Information" })
+
+    -- 1. ONE paragraph holding ALL stats
+    local InfoParagraph = ServerSection:Paragraph({
+        Title = "Player Info",
+        Desc  = "Loading...",
+        Image = faceImage,
+        ImageSize = 56,
+    })
+
+    local lastAlive, lastKills = nil, nil
+    local aliveFlash, killFlash = 0, 0
+
+    local function updateInfo()
+        if not InfoParagraph then return end
+        if statsHidden then return end -- FIX: Prevent overriding hidden text
+
+        local function get(fn)
+            local ok, r = pcall(fn); return (ok and r) or "N/A"
+        end
+        local function rgb(c)
+            c = c or COLOR_WHITE
+            return string.format("rgb(%d,%d,%d)", math.floor(c.R*255+0.5), math.floor(c.G*255+0.5), math.floor(c.B*255+0.5))
+        end
+        local function line(l, v, c)
+            return l .. ': <font color="' .. rgb(c) .. '">' .. tostring(v) .. '</font>'
+        end
+
+        local starting  = get(function() return player.PlayerGui.Countdown.Countdown.TimeLeft.Text end)
+        local aliveText = get(function() return player.PlayerGui.HUD.HUD.AliveCounter.CounterLabel.Text end)
+        local aliveNum  = tonumber(aliveText)
+        local aliveCol  = COLOR_WHITE
+        if aliveNum and lastAlive and aliveNum < lastAlive then
+            aliveCol = COLOR_RED; aliveFlash = os.clock() + 0.7
+        elseif os.clock() <= aliveFlash then aliveCol = COLOR_RED end
+        lastAlive = aliveNum
+
+        local killText  = get(function() return player.PlayerGui.HUD.HUD.KillCounter.CounterLabel.Text end)
+        local killNum   = tonumber(killText)
+        local killCol   = COLOR_WHITE
+        if killNum and lastKills and killNum < lastKills then
+            killCol = COLOR_GREEN; killFlash = os.clock() + 0.7
+        elseif os.clock() <= killFlash then killCol = COLOR_GREEN end
+        lastKills = killNum
+
+        local healthText = get(function() return player.PlayerGui.HUD.HUD.Health.HealthLabel.Text end)
+        local healthNum  = tonumber(string.match(tostring(healthText), "%d+"))
+        local jumpText   = get(function() return player.PlayerGui.HUD.Stats.Jump.Amount.Text end)
+        local powerText  = get(function() return player.PlayerGui.HUD.Stats.Power.Amount.Text end)
+        local speedText  = get(function() return player.PlayerGui.HUD.Stats.Speed.Amount.Text end)
+        local gloveText  = get(function() local g = player:FindFirstChild("Glove") return g and g.Value or "N/A" end)
+        local slapsText  = get(function() local s = player:FindFirstChild("Slaps") return s and s.Value or "N/A" end)
+        local matchStart = get(function() local v = workspace:FindFirstChild("MatchStarted") return v and (v.Value == true and "Yes" or "No") or "No" end)
+        local inBus      = get(function() local c = player.Character local v = c and c:FindFirstChild("InBus") return v and (v.Value == true and "Yes" or "No") or "No" end)
+        local inMatch    = get(function() local c = player.Character local v = c and c:FindFirstChild("InMatch") return v and (v.Value == true and "Yes" or "No") or "No" end)
+        local inZone     = get(function() local c = player.Character local v = c and c:FindFirstChild("InZone") return v and (v.Value == true and "Yes" or "No") or "No" end)
+        local ragdolled  = get(function() local c = player.Character local v = c and c:FindFirstChild("Ragdolled") return v and (v.Value == true and "Yes" or "No") or "No" end)
+        local slapped    = get(function() local c = player.Character local v = c and c:FindFirstChild("SlapsDealt") return v and tostring(v.Value) or "0" end)
+        local playersTxt = get(function() return #Players:GetPlayers() .. "/" .. (game:GetService("Players").MaxPlayers or 0) end)
+
+        local startingNum   = tonumber(starting)
+        local startingCol   = COLOR_WHITE
+        if startingNum and startingNum > 0 then
+            if startingNum <= 5 then startingCol = COLOR_RED
+            elseif startingNum <= 10 then startingCol = COLOR_YELLOW end
+        end
+
+        local text = table.concat({
+            line("Username", player.Name, COLOR_WHITE),
+            line("Display Name", player.DisplayName, COLOR_CYAN),
+            line("HWID", HWID, COLOR_DARK_YELLOW),
+            line("Device", DEVICE_NAME, COLOR_CYAN),
+            line("Platform", PLATFORM_NAME, COLOR_CYAN),
+            line("Executor", EXECUTOR_NAME, COLOR_YELLOW),
+            line("Executions", tostring(EXEC_COUNT), COLOR_GREEN),
+            line("Runtime", formatRuntime(), COLOR_LIGHT_GREEN),
+            line("Starting In", starting, startingCol),
+            line("Alive", aliveText, aliveCol),
+            line("Kills", killText, killCol),
+            line("Health", healthText, healthColor(healthNum)),
+            line("Jump", jumpText, COLOR_CYAN),
+            line("Power", powerText, COLOR_RED),
+            line("Speed", speedText, COLOR_GREEN),
+            line("Glove", gloveText, COLOR_BLACK),
+            line("Slaps", slapsText, COLOR_WHITE),
+            line("Players", playersTxt, COLOR_WHITE),
+            line("Match Started", matchStart, COLOR_WHITE),
+            line("In Bus", inBus, COLOR_DARK_YELLOW),
+            line("In Match", inMatch, COLOR_WHITE),
+            line("In Death Zone", inZone, COLOR_DARK_PURPLE),
+            line("Ragdolled", ragdolled, COLOR_WHITE),
+            line("Slapped", slapped .. " times", COLOR_WHITE),
+            line("Current Event", "Christmas", COLOR_CYAN),
+        }, "\n")
+
+        pcall(function() InfoParagraph:SetDesc(text) end)
+    end
+
+    task.spawn(function()
+        while true do task.wait(0.1) pcall(updateInfo) end
+    end)
+
+    -- Avatar morph setup
+    local HAT_MESH_ID = "101090158"
+    local HAT_TEXTURE_ID = "101090196"
+    local FACE_ID = "31317701"
+    local SHIRT_ID = "126013059492033"
+    local PANTS_ID = "115091243829582"
+    local targetColor = Color3.fromRGB(124, 156, 107)
+    local targetBrickColor = BrickColor.new(targetColor)
+
+    local avatarChanged = false
+    local originalAppearance = nil
+    local originalAvatarImage = faceImage
+
+    local function saveAppearance(char)
+        local a = { Objects = {}, Colors = {} }
+        for _, o in ipairs(char:GetChildren()) do
+            if o:IsA("Accessory") or o:IsA("Shirt") or o:IsA("Pants") or o:IsA("BodyColors") then
+                table.insert(a.Objects, o:Clone())
+            end
+        end
+        local head = char:FindFirstChild("Head")
+        if head then
+            for _, o in ipairs(head:GetChildren()) do
+                if o:IsA("Decal") then table.insert(a.Objects, o:Clone()) end
+            end
+        end
+        for _, n in ipairs({"Head","Torso","Left Arm","Right Arm","Left Leg","Right Leg"}) do
+            local p = char:FindFirstChild(n)
+            if p and p:IsA("BasePart") then a.Colors[n] = p.Color end
+        end
+        return a
+    end
+
+    local function restoreAppearance(char)
+        if not originalAppearance then return false end
+        for _, o in ipairs(char:GetChildren()) do
+            if o.Name == "LocalMorphHat" or o:IsA("Accessory") or o:IsA("Shirt") or o:IsA("Pants") or o:IsA("BodyColors") then
+                o:Destroy()
+            end
+        end
+        local head = char:FindFirstChild("Head")
+        if head then for _, o in ipairs(head:GetChildren()) do if o:IsA("Decal") then o:Destroy() end end end
+        for _, s in ipairs(originalAppearance.Objects) do
+            local cl = s:Clone()
+            if cl:IsA("Decal") then if head then cl.Parent = head else cl:Destroy() end
+            else cl.Parent = char end
+        end
+        for n, c in pairs(originalAppearance.Colors) do
+            local p = char:FindFirstChild(n)
+            if p and p:IsA("BasePart") then p.Color = c end
+        end
+        return true
+    end
+
+    local function applyAlienMorph(char)
+        if not char then return false end
+        local humanoid = char:FindFirstChildOfClass("Humanoid")
+        local head = char:FindFirstChild("Head")
+        local torso = char:FindFirstChild("Torso")
+        if not humanoid or not head or not torso then return false end
+        if humanoid.RigType ~= Enum.HumanoidRigType.R6 then return false end
+        if not originalAppearance then originalAppearance = saveAppearance(char) end
+        for _, o in ipairs(char:GetChildren()) do
+            if o.Name == "LocalMorphHat" or o:IsA("Accessory") or o:IsA("Shirt") or o:IsA("Pants") or o:IsA("BodyColors") then o:Destroy() end
+        end
+        for _, o in ipairs(head:GetChildren()) do if o:IsA("Decal") and o.Name == "face" then o:Destroy() end end
+        local bc = Instance.new("BodyColors")
+        bc.HeadColor = targetBrickColor; bc.LeftArmColor = targetBrickColor
+        bc.RightArmColor = targetBrickColor; bc.LeftLegColor = targetBrickColor
+        bc.RightLegColor = targetBrickColor; bc.TorsoColor = targetBrickColor
+        bc.Parent = char
+        for _, n in ipairs({"Head","Torso","Left Arm","Right Arm","Left Leg","Right Leg"}) do
+            local p = char:FindFirstChild(n)
+            if p and p:IsA("BasePart") then p.Color = targetColor end
+        end
+        local sh = Instance.new("Shirt"); sh.ShirtTemplate = "rbxassetid://" .. SHIRT_ID; sh.Parent = char
+        local pa = Instance.new("Pants"); pa.PantsTemplate = "rbxassetid://" .. PANTS_ID; pa.Parent = char
+        local hatPart = Instance.new("Part")
+        hatPart.Name = "LocalMorphHat"; hatPart.Size = Vector3.new(1,1,1)
+        hatPart.Transparency = 0; hatPart.CanCollide = false; hatPart.CanTouch = false
+        hatPart.CanQuery = false; hatPart.Massless = true
+        local mesh = Instance.new("SpecialMesh")
+        mesh.MeshType = Enum.MeshType.FileMesh
+        mesh.MeshId = "rbxassetid://" .. HAT_MESH_ID
+        mesh.TextureId = "rbxassetid://" .. HAT_TEXTURE_ID
+        mesh.Scale = Vector3.new(1, 0.8637, 1.1)
+        mesh.Parent = hatPart
+        hatPart.CFrame = head.CFrame * CFrame.new(0, 0.6, -0.15)
+        hatPart.Parent = char
+        local weld = Instance.new("WeldConstraint")
+        weld.Part0 = head; weld.Part1 = hatPart; weld.Parent = hatPart
+        local face = Instance.new("Decal")
+        face.Name = "face"; face.Face = Enum.NormalId.Front
+        face.Texture = "rbxassetid://" .. FACE_ID; face.Parent = head
+        return true
+    end
+
+    -- 3. Buttons
+    ServerSection:Button({
+        Title = "Hide Your Stats",
+        Icon = "eye",
+        Callback = function()
+            statsHidden = not statsHidden
+            if statsHidden then
+                if InfoParagraph then
+                    pcall(function() InfoParagraph:SetDesc("Stats are hidden for security and privacy reasons!") end)
+                    pcall(function() InfoParagraph:SetImage(targetAvatarImage) end)
+                end
+                notify("Stats", "Hidden")
+            else
+                pcall(updateInfo)
+                if InfoParagraph then pcall(function() InfoParagraph:SetImage(originalAvatarImage) end) end
+                notify("Stats", "Visible")
+            end
+        end
+    })
+
+    ServerSection:Button({
+        Title = "Hide/Show Your Avatar",
+        Icon = "user",
+        Callback = function()
+            local char = player.Character
+            if not char then notify("Error", "Character not found", true) return end
+            if not avatarChanged then
+                originalAppearance = saveAppearance(char)
+                if not applyAlienMorph(char) then
+                    originalAppearance = nil
+                    notify("Error", "Morph failed (need R6)", true); return
+                end
+                avatarChanged = true
+                if InfoParagraph then pcall(function() InfoParagraph:SetImage(targetAvatarImage) end) end
+                pcall(function() game:GetService("Players").LocalPlayer.PlayerGui.HUD.HUD.PlayerIcon.UserImage.Visible = false end)
+                notify("Avatar", "Morph applied")
+            else
+                if not restoreAppearance(char) then notify("Error", "Restore failed", true) return end
+                avatarChanged = false; originalAppearance = nil
+                if InfoParagraph then pcall(function() InfoParagraph:SetImage(originalAvatarImage) end) end
+                pcall(function() game:GetService("Players").LocalPlayer.PlayerGui.HUD.HUD.PlayerIcon.UserImage.Visible = true end)
+                notify("Avatar", "Restored")
+            end
+        end
+    })
+
+    ServerSection:Button({
+        Title = "Hide/Show HUD Icon",
+        Icon = "image-off",
+        Callback = function()
+            local ok2, vis = pcall(function()
+                local img = game:GetService("Players").LocalPlayer.PlayerGui.HUD.HUD.PlayerIcon.UserImage
+                img.Visible = not img.Visible; return img.Visible
+            end)
+            notify("HUD Icon", ok2 and (vis and "Visible" or "Hidden") or "Not found", not ok2)
+        end
+    })
+
+    -- 4. Spectator Toggle
+    local SpectatorPara = ServerSection:Paragraph({
+        Title = "Spectator Detector",
+        Desc  = "Off. Toggle below to scan for dead players and spectators."
+    })
+
+    local spectatorOn = false
+    ServerSection:Toggle({
+        Flag = "spectator_detector", -- config saving
+        Title = "Show Spectator / 0-Health Detector",
+        Desc = "Show dead players and who is spectating you",
+        Value = false,
+        Callback = function(state)
+            spectatorOn = state
+            if not state and SpectatorPara then
+                pcall(function() SpectatorPara:SetDesc("Off.") end)
+            end
+            notify("Spectator", state and "Scanning" or "Hidden")
+        end
+    })
+
+    task.spawn(function()
+        while true do
+            task.wait(0.5)
+            if spectatorOn and SpectatorPara then
+                local dead, specs = {}, {}
+                for _, p in ipairs(Players:GetPlayers()) do
+                    if p ~= player then
+                        local char = p.Character
+                        local hum = char and char:FindFirstChildOfClass("Humanoid")
+                        if not hum or hum.Health <= 0 then
+                            table.insert(dead, p.Name)
+                            local cam = workspace.CurrentCamera
+                            local myHum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+                            if cam and (cam.CameraSubject == myHum or cam.CameraSubject == player.Character) then
+                                table.insert(specs, p.Name)
+                            end
+                        end
+                    end
+                end
+                local txt = "<b>Dead:</b>\n" .. (#dead > 0 and table.concat(dead, ", ") or "None")
+                    .. "\n\n<b>Spectating:</b>\n" .. (#specs > 0 and table.concat(specs, ", ") or "None")
+                pcall(function() SpectatorPara:SetDesc(txt) end)
+            end
+        end
+    end)
+
+    player.CharacterAdded:Connect(function(char)
+        originalAppearance = nil
+        if avatarChanged then
+            task.wait(0.1)
+            originalAppearance = saveAppearance(char)
+            applyAlienMorph(char)
+        end
+    end)
+
+    -- =================================================================
+    -- SECTION: Credits Stuff
+    -- =================================================================
+    local CreditsSection = InfoTab:Section({ Title = "Credits Stuff" })
+
+    local CreditsPara = CreditsSection:Paragraph({
+        Title = "Credits",
+        Desc  = "Shoutout to BaconScripter and zainz1519 for helping out.\n"
+             .. "AWE Hub Owner: BaconScripter\n"
+             .. "Scripter (Me): Scripter\n"
+             .. "OG Owner: Scrept / InterScription\n\n"
+             .. "Thanks for using my SR script!",
+        Image = "rbxassetid://130125625312697",
+        ImageSize = 50
+    })
+
+    local function copyLink(url, label)
+        local ok = pcall(function() setclipboard(url) end)
+        notify("Credits", ok and ("Copied " .. label) or "setclipboard unsupported", not ok)
+    end
+
+    local creditButtons = {
+        { Title = "BaconScripter Discord", Desc = "discord.gg/qU7Z9VzEd5", Icon = "rbxassetid://116281418745819", Url = "https://discord.gg/qU7Z9VzEd5", Label = "Discord" },
+        { Title = "BaconScripter YouTube", Desc = "youtube.com/@BaconScripters", Icon = "rbxassetid://112910148954483", Url = "https://www.youtube.com/@BaconScripters", Label = "YouTube" },
+        { Title = "ScripterHub Discord", Desc = "discord.gg/v5swRqZzBG", Icon = "rbxassetid://81846960773339", Url = "https://discord.gg/v5swRqZzBG", Label = "Discord" },
+        { Title = "Scripter YouTube", Desc = "youtube.com/@Scripter-Coder", Icon = "rbxassetid://108520977248979", Url = "https://www.youtube.com/@Scripter-Coder", Label = "YouTube" },
+        { Title = "AWE Hub Discord", Desc = "discord.gg/tt653pwjeu", Icon = "rbxassetid://120606079918113", Url = "https://discord.gg/tt653pwjeu", Label = "Discord" },
+    }
+    
+    -- Add all buttons without waits
+    for _, b in ipairs(creditButtons) do
+        CreditsSection:Button({
+            Title = b.Title, Desc = b.Desc, Icon = b.Icon,
+            IconAlign = "Left", IconColor = Color3.fromRGB(255, 255, 255),
+            Callback = function() copyLink(b.Url, b.Label) end
+        })
+    end
+
+    for _, img in ipairs({
+        "rbxassetid://80584065852792",
+        "rbxassetid://109778764241454",
+        "rbxassetid://108520977248979",
+        "rbxassetid://92129275485252",
+    }) do
+        pcall(function()
+            CreditsSection:Image({ Image = img, AspectRatio = "16:9", Radius = 12 })
+        end)
+    end
+
+    -- VERSION / FPS / PING TAGS
+    local VersionTag = Window:Tag({ Title = "Version 1.3.1", Icon = "star", Color = Color3.fromRGB(168, 85, 247) })
+    local FPSTag = Window:Tag({ Title = "FPS: 0", Color = COLOR_DARK_GREEN })
+    local frames, lastTick = 0, tick()
+    RunService.RenderStepped:Connect(function()
+        frames += 1
+        local now = tick()
+        if now - lastTick >= 1 then
+            local fps = math.floor(frames / (now - lastTick))
+            local c = fps >= 120 and COLOR_DARK_GREEN or fps >= 60 and COLOR_GREEN
+                   or fps >= 20 and COLOR_YELLOW or fps >= 10 and COLOR_RED or COLOR_DARK_RED
+            FPSTag:SetTitle("FPS: " .. fps); FPSTag:SetColor(c)
+            frames, lastTick = 0, now
+        end
+    end)
+
+    local PingTag = Window:Tag({ Title = "Ping: 0ms", Color = COLOR_DARK_GREEN })
+    task.spawn(function()
+        while true do
+            local ok, psec = pcall(function() return player:GetNetworkPing() end)
+            if ok and type(psec) == "number" then
+                local ping = math.floor(psec * 1000 + 0.5)
+                local c = ping < 100 and COLOR_GREEN or ping < 250 and COLOR_YELLOW or COLOR_RED
+                PingTag:SetTitle("Ping: " .. ping .. "ms"); PingTag:SetColor(c)
+            end
+            task.wait(0.5)
+        end
+    end)
+end -- INFO TAB
+
+-- ===== PROVEN CODE HELPERS (from full script) =====
+local CODE_KEYWORDS = {"math", "equation", "problem", "code", "puzzle", "question", "solve", "answer", "number", "barn"}
+local CODE_ORIGIN = Vector3.new(464, 29, 323)
+local CODE_RADIUS = 180
+local KEYPAD_RADIUS = 170
+
+local function isCodeRelevant(text)
+    local lower = string.lower(tostring(text))
+    for _, word in ipairs(CODE_KEYWORDS) do
+        if string.find(lower, word, 1, true) then return true end
+    end
+    return false
+end
+
+local function codePieceFromAssetName(name)
+    local text = tostring(name)
+    local exact = string.match(text, "^%s*(%d+)%s*$")
+    if exact and #exact <= 4 then return exact end
+    return string.match(text, "^%s*[Nn]umber%s*(%d)%s*$") or string.match(text, "^%s*[Dd]igit%s*(%d)%s*$")
+end
+
+local function getPuzzleCode()
+    local found, ids = {}, {}
+    local function addRoot(obj)
+        if obj and obj.Parent then table.insert(ids, obj) end
+    end
+    local map = workspace:FindFirstChild("Map")
+    if map then
+        for _, obj in ipairs(map:GetChildren()) do
+            if isCodeRelevant(obj.Name) then addRoot(obj) end
+        end
+    end
+    local ok, parts = pcall(function() return workspace:GetPartBoundsInRadius(CODE_ORIGIN, CODE_RADIUS) end)
+    if ok and parts then
+        for _, part in ipairs(parts) do
+            local obj, chosen = part, nil
+            while obj and obj ~= workspace do
+                if (obj:IsA("Folder") or obj:IsA("Model")) and isCodeRelevant(obj.Name) then chosen = obj break end
+                obj = obj.Parent
+            end
+            addRoot(chosen or part)
+        end
+    end
+    local seen, code = {}, ""
+    for _, root in ipairs(ids) do
+        for _, obj in pairs(root:GetDescendants()) do
+            local image = nil
+            if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then image = obj.Image
+            elseif obj:IsA("Decal") or obj:IsA("Texture") then image = obj.Texture end
+            if image and image ~= "" and isCodeRelevant(obj:GetFullName()) then
+                local id = tonumber(string.match(image, "%d+"))
+                if id and not seen[id] then
+                    seen[id] = true
+                    local success, info = pcall(function() return MarketplaceService:GetProductInfo(id) end)
+                    if success and info and info.Name then
+                        local piece = codePieceFromAssetName(info.Name)
+                        if piece then code = code .. piece end
+                    end
+                end
+            end
+        end
+    end
+    return code
+end
+
+local function keypadButtonText(object)
+    local text = tostring(object.Name or "")
+    local scanned = 0
+    for _, d in ipairs(object:GetDescendants()) do
+        if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then text = text .. " " .. tostring(d.Text) end
+        scanned += 1
+        if scanned >= 120 then break end
+    end
+    return string.lower(text)
+end
+
+local function textMatchesDigit(text, digit)
+    text = string.lower(tostring(text or ""))
+    digit = tostring(digit)
+    return text == digit
+        or string.find(text, "number%s*" .. digit) ~= nil
+        or string.find(text, "digit%s*" .. digit) ~= nil
+        or string.find(text, "button%s*" .. digit) ~= nil
+        or string.find(text, "key%s*" .. digit) ~= nil
+        or string.find(text, "%f[%d]" .. digit .. "%f[%D]") ~= nil
+end
+
+local function isSubmitButton(object, text)
+    text = string.lower(tostring(text or object.Name or ""))
+    if string.find(text, "green",1,true) or string.find(text,"enter",1,true) or string.find(text,"submit",1,true)
+        or string.find(text,"confirm",1,true) or string.find(text,"accept",1,true) or string.find(text,"check",1,true) then return true end
+    if object:IsA("BasePart") then
+        local c = object.Color
+        return c.G > 0.45 and c.G > c.R * 1.3 and c.G > c.B * 1.3
+    end
+    return false
+end
+
+local function findKeypadButton(target, isSubmit)
+    local best, bestScore = nil, -1
+    local ok, parts = pcall(function() return workspace:GetPartBoundsInRadius(CODE_ORIGIN, KEYPAD_RADIUS) end)
+    local objects = ok and parts or {}
+    for _, obj in pairs(objects) do
+        local text = keypadButtonText(obj)
+        local full = string.lower(obj:GetFullName())
+        local score = -1
+        if isSubmit then
+            if isSubmitButton(obj, text) then score = 25 end
+        elseif textMatchesDigit(text, target) then score = 25 end
+        if score > 0 then
+            if string.find(full, "keypad",1,true) then score += 8 end
+            if string.find(full, "button",1,true) then score += 5 end
+            if string.find(full, "barn",1,true) then score += 4 end
+            if obj:IsA("BasePart") then score += 2 end
+            if score > bestScore then bestScore, best = score, obj end
+        end
+    end
+    return best
+end
+
+local function activateButton(button)
+    if not button or not button.Parent then return false end
+    local clicked = false
+    for _, d in ipairs(button:GetDescendants()) do
+        if d:IsA("ClickDetector") and type(fireclickdetector)=="function" then pcall(function() fireclickdetector(d) clicked=true end)
+        elseif d:IsA("ProximityPrompt") then pcall(function() if type(fireproximityprompt)=="function" then fireproximityprompt(d) else d:InputHoldBegin() task.wait(math.max(d.HoldDuration,0.05)) d:InputHoldEnd() end clicked=true end) end
+    end
+    if button:IsA("ClickDetector") and type(fireclickdetector)=="function" then pcall(function() fireclickdetector(button) clicked=true end)
+    elseif button:IsA("ProximityPrompt") then pcall(function() if type(fireproximityprompt)=="function" then fireproximityprompt(button) else button:InputHoldBegin() task.wait(math.max(button.HoldDuration,0.05)) button:InputHoldEnd() end clicked=true end)
+    elseif button:IsA("BasePart") and type(firetouchinterest)=="function" then
+        local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        if root then pcall(function() firetouchinterest(root,button,0) task.wait(0.04) firetouchinterest(root,button,1) clicked=true end) end
+    end
+    return clicked
+end
+
+local function enterBarnCode(code)
+    code = tostring(code or ""):gsub("%D","")
+    if code == "" then return false, 0 end
+    local pressed = 0
+    for digit in string.gmatch(code,"%d") do
+        if not activateButton(findKeypadButton(digit,false)) then return false, pressed end
+        pressed += 1
+        task.wait(0.09)
+    end
+    if not activateButton(findKeypadButton(nil,true)) then return false, pressed end
+    return pressed == #code, pressed
+end
+
+-- ===== SHARED STATE (kept outside tab blocks) =====
+local espColorPicker = nil
+local ESPSettings = {
+    PlayerFields = {"Username", "Display Name", "Health", "Kills", "Power", "Speed", "Jump", "Glove", "Staff"},
+    StaffGroupId = 0,
+    StaffMinRank = 2,
+    ShowStaffOnly = false,
+    MaxDistance = 10000,
+    TextSize = 19,
+    ShowDistance = true,
+    Tracers = false,
+    HealthBar = true,
+    ItemMaxDistance = 1500,
+    ItemShowDistance = true,
+    CustomLineColor = Color3.fromRGB(255,255,255),
+}
+
+local Combat = { SlapRemote = nil }
+local function getSlapRemote()
+    local cached = Combat.SlapRemote
+    if cached and cached.Parent and cached:IsA("RemoteEvent") then return cached end
+    local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+    local remote = remotes and remotes:FindFirstChild("Slap")
+    if remote and remote:IsA("RemoteEvent") then
+        Combat.SlapRemote = remote
+        return remote
+    end
+    Combat.SlapRemote = nil
+    return nil
+end
+
+local lastJumpAt = -math.huge
+local function trackJump()
+    local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+    if humanoid then
+        humanoid.StateChanged:Connect(function(_, newState)
+            if newState == Enum.HumanoidStateType.Jumping or newState == Enum.HumanoidStateType.Freefall then
+                lastJumpAt = os.clock()
+            end
+        end)
+    end
+end
+task.spawn(function()
+    while true do
+        trackJump()
+        task.wait(2)
+    end
+end)
+local function canTeleport()
+    local left = 4 - (os.clock() - lastJumpAt)
+    if left > 0 then
+        notify("Protection", "Wait " .. math.ceil(left) .. "s after jumping", true)
+        return false
+    end
+    return true
+end
+
+-- ============ MAIN TAB ============
+local MainTab = Window:Tab({ Title = "Main", Icon = "swords" })
+local ESPTab = Window:Tab({ Title = "ESP", Icon = "eye" })
+
+local ItemsTab = Window:Tab({ Title = "Items", Icon = "rbxassetid://7733917120" })
+
+local CombatTab = Window:Tab({ Title = "Combat", Icon = "crosshair" })
+
+local ExperimentalTab = Window:Tab({ Title = "Experimental", Icon = "rbxassetid://7733798901" })
+
+local SafetyTab = Window:Tab({ Title = "Safety", Icon = "rbxassetid://7734056608" })
+
+local SettingsTab = Window:Tab({ Title = "Settings", Icon = "rbxassetid://7734053495" })
+
+local ChangelogsTab = Window:Tab({ Title = "Changelogs", Icon = "scroll-text" })
+
+do -- ITEMS TAB
+local ITEM_LIST = {
+    "True Power","Potion of Strength","Bull's Essence","Boba","Speed Potion",
+    "Frog Potion","Sphere of Fury","Tomahawk","Gravitation Shard",
+    "Healing Potion","First Aid Kit","Cube of Ice","Bomb","Bandage",
+    "Apple","Forcefield Crystal","Lightning Potion"
+}
+local PERMANENT = {
+    "True Power","Potion of Strength","Bull's Essence","Speed Potion",
+    "Frog Potion","Sphere of Fury","Cube of Ice","Forcefield Crystal","Lightning Potion"
+}
+local HEALING = {"First Aid Kit","Healing Potion","Apple","Bandage"}
+local function norm(t) return string.lower(tostring(t):gsub("’","'")) end
+local itemSet={} for _,n in ipairs(ITEM_LIST) do itemSet[norm(n)]=n end
+
+local function getTools()
+    local t={}
+    local c=player.Character
+    local b=player:FindFirstChild("Backpack")
+    if c then for _,o in ipairs(c:GetChildren()) do if o:IsA("Tool") then table.insert(t,o) end end end
+    if b then for _,o in ipairs(b:GetChildren()) do if o:IsA("Tool") then table.insert(t,o) end end end
+    return t
+end
+local function useTool(tool)
+    local ok=false
+    pcall(function()
+        if tool.Parent==player:FindFirstChild("Backpack") then
+            local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+            if h then h:EquipTool(tool) task.wait(0.15) end
+        end
+        tool:Activate()
+        task.wait(0.2)
+        ok=true
+    end)
+    return ok
+end
+local function findItemPart(name)
+    local items=workspace:FindFirstChild("Items")
+    if not items then return nil end
+    for _,o in ipairs(items:GetChildren()) do
+        if norm(o.Name)==norm(name) then
+            local p=o:FindFirstChildWhichIsA("BasePart",true)
+            if p then return o,p end
+        end
+    end
+    return nil
+end
+
+local itemRemote = nil
+task.spawn(function()
+    pcall(function()
+        local remotes = ReplicatedStorage:WaitForChild("Remotes", 10)
+        itemRemote = remotes and remotes:WaitForChild("Item", 10)
+    end)
+end)
+-- Fires Remotes.Item ONLY after the teleport has replicated: setting CFrame
+-- and firing in the same frame means the server still sees your old position
+-- when the collect request arrives -> distance check fails / kick risk.
+local function findItemId(obj, part)
+    local function attr(inst)
+        if not inst then return nil end
+        local ok, v = pcall(function() return inst:GetAttribute("ItemId") end)
+        return ok and v or nil
+    end
+    return attr(part) or attr(obj) or (function()
+        for _, d in ipairs(obj:GetDescendants()) do
+            local v = attr(d)
+            if v ~= nil then return v end
+        end
+        return nil
+    end)()
+end
+
+local function collectItem(obj, root, partRef)
+    if not obj then return false end
+    local part = partRef or (obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true))
+    if not part then return false end
+    local itemId = findItemId(obj, part)
+    if not itemId or not itemRemote then return false end
+    if root then
+        -- 1s settle after teleport so the new position replicates, then a
+        -- 0.5s collect channel; you must stay close to the item throughout
+        task.wait(1)
+        if not obj.Parent or not part.Parent or not root.Parent then return false end
+        if (root.Position - part.Position).Magnitude > 15 then return false end
+        task.wait(0.5)
+        if not obj.Parent or not part.Parent or not root.Parent then return false end
+        if (root.Position - part.Position).Magnitude > 15 then return false end
+    end
+    pcall(function() itemRemote:FireServer(itemId) end)
+    return true
+end
+
+local function nearestItem()
+    local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+    if not root then return nil end
+    local items = workspace:FindFirstChild("Items")
+    if not items then return nil end
+    local best, bestDist = nil, math.huge
+    for _, obj in ipairs(items:GetDescendants()) do
+        if obj:IsA("BasePart") then
+            local d = (root.Position - obj.Position).Magnitude
+            if d < bestDist then bestDist = d best = obj end
+        end
+    end
+    return best, bestDist
+end
+
+-- Item Whitelist (multi-dropdown) + 2 separate teleport toggles
+local ITEM_ICONS = {
+    ["True Power"]        = "rbxassetid://128485905190541",
+    ["Potion of Strength"]= "rbxassetid://134699749092113",
+    ["Bull's Essence"]    = "rbxassetid://101228801657116",
+    ["Boba"]              = "rbxassetid://106593552762383",
+    ["Speed Potion"]      = "rbxassetid://127625253878625",
+    ["Frog Potion"]       = "rbxassetid://133300903088760",
+    ["Sphere of Fury"]    = "rbxassetid://100807333509306",
+    ["Tomahawk"]          = "rbxassetid://131313406908592",
+    ["Gravitation Shard"] = "rbxassetid://87218661005876",
+    ["Healing Potion"]    = "rbxassetid://116988103759593",
+    ["First Aid Kit"]     = "rbxassetid://133294302968355",
+    ["Cube of Ice"]       = "rbxassetid://70702659231131",
+    ["Bomb"]              = "rbxassetid://128547926315830",
+    ["Bandage"]           = "rbxassetid://72099501150061",
+    ["Apple"]             = "rbxassetid://110797267251655",
+    ["Forcefield Crystal"]= "rbxassetid://99344723785347",
+    ["Lightning Potion"]  = "rbxassetid://0",
+}
+local ITEM_DROPDOWN_VALUES = {}
+for _, name in ipairs(ITEM_LIST) do
+    table.insert(ITEM_DROPDOWN_VALUES, { Title = name, Icon = ITEM_ICONS[name] or "rbxassetid://0" })
+end
+local function normalizeItemList(list)
+    local out, seen = {}, {}
+    local function addName(name)
+        if type(name) == "string" and name ~= "" and not seen[name] then
+            seen[name] = true
+            table.insert(out, name)
+        end
+    end
+    local function entryName(entry)
+        if type(entry) == "string" then return entry end
+        if type(entry) ~= "table" then return nil end
+        return entry.Title or entry.title or entry.Text or entry.Name or entry.Value or entry[1]
+    end
+    if type(list) == "string" then
+        addName(list)
+    elseif type(list) == "table" then
+        local single = entryName(list)
+        if type(list.Title) == "string" or type(list.title) == "string" or type(list.Text) == "string" then
+            addName(single)
+        else
+            for _, entry in ipairs(list) do addName(entryName(entry)) end
+        end
+    end
+    return out
+end
+local itemWhitelist = {}
+ItemsTab:Dropdown({
+    Flag = "items_teleport_whitelist", -- config saving
+    Title="Teleport Item Whitelist",
+    Desc="Only teleport to these items when 'Auto Teleport (Selected)' is on",
+    Values=ITEM_DROPDOWN_VALUES,
+    Multi=true,
+    AllowNone=true,
+    Value={},
+    Callback=function(list)
+        itemWhitelist = normalizeItemList(list)
+        local shown = table.concat(itemWhitelist, ", ")
+        if #shown > 90 then shown = string.sub(shown, 1, 90) .. "..." end
+        notify("Whitelist", "Selected "..#itemWhitelist.." items" .. (#itemWhitelist > 0 and (": "..shown) or ""))
+    end
+})
+
+local function selectedItemName(part)
+    if not part then return nil end
+    local obj = part
+    while obj and obj ~= workspace do
+        local name = obj.Name
+        for _, wanted in ipairs(itemWhitelist) do
+            if norm(name)==norm(wanted) then return name end
+        end
+        obj = obj.Parent
+    end
+    return nil
+end
+local function fuzzyName(s)
+    return string.lower(tostring(s):gsub("[^%w]", ""))
+end
+
+-- Matches if the root OR any descendant carries a wanted item name, ignoring
+-- case/spaces/punctuation (workspace names may differ slightly from dropdown).
+local function itemMatchesWanted(obj, wanted)
+    if wanted[fuzzyName(obj.Name)] then return true end
+    for _, d in ipairs(obj:GetDescendants()) do
+        if wanted[fuzzyName(d.Name)] then return true end
+    end
+    return false
+end
+
+-- Travels to the item in smooth steps instead of one instant CFrame jump:
+-- the server sees continuous movement at ~75 studs/s rather than a sudden
+-- displacement in a single replication tick (a common kick trigger).
+local function travelToPart(root, part)
+    if not root or not part or not part.Parent then return false end
+    local targetPos = part.Position + Vector3.new(0, 3, 0)
+    local startPos = root.Position
+    local dist = (targetPos - startPos).Magnitude
+    if dist < 1 then return true end
+    local duration = math.max(dist / 75, 0.15)
+    local startTime = os.clock()
+    while true do
+        if not root.Parent or not part.Parent then return false end
+        local char = player.Character
+        if not char or char:FindFirstChild("HumanoidRootPart") ~= root then return false end
+        local alpha = math.clamp((os.clock() - startTime) / duration, 0, 1)
+        local pos = startPos:Lerp(targetPos, alpha)
+        root.CFrame = CFrame.new(pos, pos + (targetPos - startPos))
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.AssemblyAngularVelocity = Vector3.zero
+        if alpha >= 1 then break end
+        RunService.Heartbeat:Wait()
+    end
+    return true
+end
+
+-- Selected mode: travel to the CLOSEST matching item.
+-- All mode: travel to a RANDOM matching item.
+-- Both toggles wait 5s after being enabled before the first travel.
+local function teleportToItems(onlyWhitelisted)
+    local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+    if not root or not canTeleport() then return false end
+    local items = workspace:FindFirstChild("Items")
+    if not items then return false end
+    local wanted = {}
+    if onlyWhitelisted then
+        if #itemWhitelist == 0 then return false end
+        for _, n in ipairs(itemWhitelist) do wanted[fuzzyName(n)] = true end
+    else
+        for _, n in ipairs(ITEM_LIST) do wanted[fuzzyName(n)] = true end
+    end
+    local matches = {}
+    for _, obj in ipairs(items:GetChildren()) do
+        if itemMatchesWanted(obj, wanted) then
+            local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
+            if part and part.Parent then table.insert(matches, { obj = obj, part = part }) end
+        end
+    end
+    if #matches == 0 then return false end
+    local pick = nil
+    if onlyWhitelisted then
+        local bestDist = math.huge
+        for _, m in ipairs(matches) do
+            local dist = (root.Position - m.part.Position).Magnitude
+            if dist < bestDist then bestDist = dist pick = m end
+        end
+    else
+        pick = matches[math.random(#matches)]
+    end
+    if not pick then return false end
+    if not travelToPart(root, pick.part) then return false end
+    collectItem(pick.obj, root, pick.part)
+    if onlyWhitelisted then notify("Auto Teleport (Selected)", "Teleported to " .. pick.obj.Name) end
+    return true
+end
+
+local tpSelectedThread=nil
+ItemsTab:Toggle({
+    Flag = "items_auto_teleport_selected", -- config saving
+    Title="Auto Teleport (Selected)", Value=false,
+    Callback=function(state)
+        if tpSelectedThread then task.cancel(tpSelectedThread) tpSelectedThread=nil end
+        if not state then notify("Auto Teleport (Selected)","Disabled") return end
+        tpSelectedThread=task.spawn(function()
+            task.wait(5)
+            while true do
+                if #itemWhitelist>0 then teleportToItems(true) end
+                task.wait(4)
+            end
+        end)
+        notify("Auto Teleport (Selected)","Enabled - "..#itemWhitelist.." items, closest every 4s (first after 5s)" .. (#itemWhitelist == 0 and " | PICK ITEMS IN WHITELIST FIRST" or ""))
+    end
+})
+
+local tpAllThread=nil
+ItemsTab:Toggle({
+    Flag = "items_auto_collect_all", -- config saving
+    Title="Auto Collect All Items", Value=false,
+    Callback=function(state)
+        if tpAllThread then task.cancel(tpAllThread) tpAllThread=nil end
+        if not state then notify("Auto Collect All Items","Disabled") return end
+        tpAllThread=task.spawn(function()
+            task.wait(5)
+            while true do
+                teleportToItems(false)
+                task.wait(5)
+            end
+        end)
+        notify("Auto Collect All Items","Enabled - random item every 5s")
+    end
+})
+
+-- Auto Pick Up (press F every 4 seconds)
+local autoPickThread=nil
+ItemsTab:Toggle({
+    Flag = "items_auto_pickup", -- config saving
+    Title="Auto pick up", Value=false,
+    Callback=function(state)
+        if autoPickThread then task.cancel(autoPickThread) autoPickThread=nil end
+        if not state then notify("Auto pick up","Disabled") return end
+        autoPickThread=task.spawn(function()
+            while true do
+                pcall(function()
+                    VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.F, false, game)
+                    task.wait(0.1)
+                    VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.F, false, game)
+                end)
+                task.wait(4)
+            end
+        end)
+        notify("Auto pick up","Enabled - pressing F every 4s")
+    end
+})
+
+-- Auto Heal
+local healThreshold = 60
+ItemsTab:Slider({
+    Flag = "items_auto_heal_health", -- config saving
+    Title="Auto Heal Health",
+    Desc="Use healing items at or below this HP",
+    Value={Min=1,Max=100,Default=60},
+    Step=1,
+    Callback=function(v) healThreshold=v notify("Auto Heal","Threshold set to "..v) end
+})
+local autoHealThread=nil
+ItemsTab:Toggle({
+    Flag = "items_auto_heal", -- config saving
+    Title="Auto Heal", Value=false,
+    Callback=function(state)
+        if autoHealThread then task.cancel(autoHealThread) autoHealThread=nil end
+        if not state then notify("Auto Heal","Disabled") return end
+        autoHealThread=task.spawn(function()
+            while true do
+                local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+                if h and h.Health>0 and h.Health <= healThreshold then
+                    for _,tool in ipairs(getTools()) do
+                        local n=norm(tool.Name)
+                        for _,hn in ipairs(HEALING) do
+                            if n==norm(hn) then useTool(tool) notify("Auto Heal","Used "..tool.Name) break end
+                        end
+                    end
+                end
+                task.wait(0.35)
+            end
+        end)
+        notify("Auto Heal","Enabled")
+    end
+})
+
+
+-- Auto Use Permanent Items
+local autoPermThread=nil
+ItemsTab:Toggle({
+    Flag = "items_auto_use_permanent", -- config saving
+    Title="Auto Use Permanent Items", Value=false,
+    Callback=function(state)
+        if autoPermThread then task.cancel(autoPermThread) autoPermThread=nil end
+        if not state then notify("Auto Use Permanent Items","Disabled") return end
+        autoPermThread=task.spawn(function()
+            while true do
+                for _,tool in ipairs(getTools()) do
+                    local n=norm(tool.Name)
+                    for _,pn in ipairs(PERMANENT) do
+                        if n==norm(pn) then useTool(tool) break end
+                    end
+                end
+                task.wait(0.25)
+            end
+        end)
+        notify("Auto Use Permanent Items","Enabled")
+    end
+})
+
+ItemsTab:Button({Title="Use Spheres",Callback=function()
+    local used=0
+    for _,t in ipairs(getTools()) do
+        local n=norm(t.Name)
+        if string.find(n,"sphere") or string.find(n,"fury") then if useTool(t) then used+=1 end end
+    end
+    notify("Use Spheres","Used "..used.." spheres")
+end})
+
+ItemsTab:Button({Title="Use Cubes",Callback=function()
+    local used=0
+    for _,t in ipairs(getTools()) do
+        local n=norm(t.Name)
+        if string.find(n,"cube") or string.find(n,"ice") then if useTool(t) then used+=1 end end
+    end
+    notify("Use Cubes","Used "..used.." cubes")
+end})
+
+ItemsTab:Button({Title="Use All Items",Callback=function()
+    local used=0
+    for _,t in ipairs(getTools()) do if useTool(t) then used+=1 end end
+    notify("Use All Items","Used "..used.." items")
+end})
+
+ItemsTab:Button({Title="Meteor Crate",Callback=function()
+    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+    local _,part=findItemPart("Meteor Crate")
+    if root and part then root.CFrame=CFrame.new(part.Position+Vector3.new(0,3,0)) notify("Meteor Crate","Teleported to crate")
+    else notify("Meteor Crate","Not found",true) end
+end})
+end -- ITEMS TAB
+
+local ESPSection = ESPTab:Section({Title = "ESP Stuff", Opened = false})
+local ESPSettingsSection = ESPTab:Section({Title = "ESP Settings", Opened = false})
+
+do -- MAIN TAB
+-- Expandable outer sections (Opened = false).
+local NormalSection = MainTab:Section({Title = "Normal Features", Opened = false})
+local PlayerSection = MainTab:Section({Title = "Player Modifications", Opened = false})
+local current = NormalSection
+
+NormalSection:Section({Title = "Bypass All Anticheats?"})
+current:Button({
+    Title = "Bypass All Anticheats",
+    Callback = function()
+        local function victim(path)
+            local ok, obj = pcall(function()
+                local cur = game
+                for _, part in ipairs(path) do cur = cur:WaitForChild(part) end
+                return cur
+            end)
+            return ok and obj or nil
+        end
+        local paths = {
+            {"ReplicatedStorage", "Remotes", "LegacyAntiCheatFunction"},
+            {"ReplicatedStorage", "Remotes", "ModerationRemote"},
+            {"ReplicatedStorage", "Remotes", "Ban"},
+            {"ReplicatedStorage", "Remotes", "LegacyBan"},
+            {"ReplicatedStorage", "ACEventListen"},
+        }
+        local killed, missing, failed = {}, {}, {}
+        for _, path in ipairs(paths) do
+            local name = path[#path]
+            local obj = victim(path)
+            if not obj then
+                table.insert(missing, name)
+            else
+                local ok = pcall(function() obj:Destroy() end)
+                if ok then table.insert(killed, name)
+                else table.insert(failed, name) end
+            end
+        end
+        local parts = {}
+        table.insert(parts, "Destroyed: " .. (#killed > 0 and table.concat(killed, ", ") or "none"))
+        if #missing > 0 then table.insert(parts, "Not found: " .. table.concat(missing, ", ")) end
+        if #failed > 0 then table.insert(parts, "Failed: " .. table.concat(failed, ", ")) end
+        notify("Anticheat Bypass", table.concat(parts, " | "), #killed == 0)
+    end
+})
+
+NormalSection:Section({Title = "Lab Stuff"})
+current:Button({
+    Title = "Reveal Lab Code",
+    Callback = function()
+        local code = getPuzzleCode()
+        if code ~= "" then
+            notify("Lab Code", "Code found: " .. code)
+        else
+            notify("Lab Code", "No code found - check Barn area", true)
+        end
+    end
+})
+
+current:Button({
+    Title = "Redeem Lab Code",
+    Callback = function()
+        local code = getPuzzleCode()
+        if code == "" then
+            notify("Redeem Lab Code", "No code found - nothing entered", true)
+            return
+        end
+        local ok, pressed = enterBarnCode(code)
+        notify("Redeem Lab Code", "Code: " .. code .. " | entered " .. pressed .. "/" .. #code .. " | " .. (ok and "SUCCESS" or "FAILED"), not ok)
+    end
+})
+
+current:Button({
+    Title = "Get Code + Go Barn",
+    Callback = function()
+        local character = player.Character or player.CharacterAdded:Wait()
+        local root = character:FindFirstChild("HumanoidRootPart")
+        if not root then notify("Get Code", "Character not found", true) return end
+        root.CFrame = CFrame.new(477, 87, 318)
+        notify("Get Code", "Teleported to Barn")
+        task.wait(1)
+        local code = getPuzzleCode()
+        if code == "" then notify("Get Code", "No code found at Barn", true) return end
+        notify("Get Code", "Code found: " .. code)
+        local ok, pressed = enterBarnCode(code)
+        notify("Get Code", "Code: " .. code .. " | entered " .. pressed .. "/" .. #code .. " | " .. (ok and "SUCCESS" or "FAILED"), not ok)
+    end
+})
+
+NormalSection:Section({Title = "Other Stuff"})
+current:Toggle({
+    Flag = "early_bus_jump", -- config saving
+    Title = "Early Bus Jump",
+    Value = false,
+    Callback = function(state)
+        local conn = nil
+        if state then
+            conn = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+            local remote = conn and conn:FindFirstChild("BusJumping")
+            if remote then
+                local char = player.Character or player.CharacterAdded:Wait()
+                local root = char:FindFirstChild("HumanoidRootPart")
+                task.spawn(function()
+                    while state do
+                        if root and root.Parent then pcall(function() remote:FireServer(true) end) end
+                        task.wait(0.5)
+                    end
+                end)
+                notify("Early Bus Jump", "Enabled")
+            else
+                notify("Early Bus Jump", "Remote not found", true)
+            end
+        else
+            notify("Early Bus Jump", "Disabled")
+        end
+    end
+})
+
+local infiniteJumpConnection = nil
+local infiniteJumpEnabled = false
+local infiniteJumpToggle
+
+local function setInfiniteJump(state, showNotification)
+    state = state == true
+    infiniteJumpEnabled = state
+    if state then
+        if not infiniteJumpConnection then
+            infiniteJumpConnection = UserInputService.JumpRequest:Connect(function()
+                local character = player.Character
+                local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                if humanoid and humanoid.Health > 0 then
+                    humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+                end
+            end)
+        end
+    elseif infiniteJumpConnection then
+        infiniteJumpConnection:Disconnect()
+        infiniteJumpConnection = nil
+    end
+    if showNotification then notify("Infinite Jump", state and "Enabled" or "Disabled") end
+end
+
+infiniteJumpToggle = current:Toggle({
+    Flag = "infinite_jump", -- config saving
+    Title = "Infinite Jump",
+    Value = false,
+    Callback = function(state)
+        setInfiniteJump(state, true)
+    end
+})
+
+current:Button({
+    Title = "Hide In Lobby",
+    Callback = function()
+        if not workspace:FindFirstChild("Lobby") then
+            notify("Error", "Be In Lobby Or Lobby Not Found", true)
+            return
+        end
+        local character = player.Character or player.CharacterAdded:Wait()
+        local root = character:FindFirstChild("HumanoidRootPart")
+        if root then
+            root.CFrame = root.CFrame + Vector3.new(0, 50, 0)
+            notify("Hide In Lobby", "Teleported 50 studs up")
+        else
+            notify("Error", "Character not found", true)
+        end
+    end
+})
+
+current:Button({
+    Title = "Teleport To Acid Area",
+    Desc = "Teleports to the acid area",
+    Callback = function()
+        pcall(function()
+            local char = player.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                hrp.CFrame = CFrame.new(-52.5, 12, -719.1)
+                notify("Teleport", "Teleported to Acid!")
+            else
+                notify("Teleport", "Character not found", true)
+            end
+        end)
+    end
+})
+
+current:Button({
+    Title = "Teleport To Barn Area",
+    Desc = "Teleports to the barn area",
+    Callback = function()
+        pcall(function()
+            local char = player.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                hrp.CFrame = CFrame.new(0, 10, 0)
+                notify("Teleport", "Teleported to Barn!")
+            else
+                notify("Teleport", "Character not found", true)
+            end
+        end)
+    end
+})
+
+-- ===== SPEED BOOST =====
+current = PlayerSection
+
+local boostPower = 200
+local cooldownDuration = 4
+local boosting = false
+
+local function PerformBoost()
+    local character = player.Character
+    if not character then return end
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if not humanoid or humanoid.Health <= 0 then return end
+    local rootPart = character:FindFirstChild("HumanoidRootPart")
+    if not rootPart then return end
+    local bv = Instance.new("BodyVelocity")
+    bv.Name = "FreezeBV"
+    bv.P = 10000
+    bv.MaxForce = Vector3.new(1e6, 0, 1e6)
+    bv.Velocity = rootPart.CFrame.LookVector * boostPower
+    bv.Parent = rootPart
+    for _, part in ipairs(character:GetDescendants()) do
+        if part:IsA("BasePart") then part.Massless = true end
+    end
+    task.delay(0.17, function()
+        local b = rootPart:FindFirstChild("FreezeBV")
+        if b then b:Destroy() end
+    end)
+    task.delay(0.6, function()
+        if player.Character then
+            for _, part in ipairs(player.Character:GetDescendants()) do
+                if part:IsA("BasePart") then part.Massless = false end
+            end
+        end
+    end)
+    notify("Speed Boost", "Boost activated! (Power: " .. boostPower .. ", Cooldown: " .. cooldownDuration .. "s)")
+end
+
+local moveSpeed = 16
+local moveSpeedActive = false
+local fastSpeedActive = false
+local speedConn = nil
+
+-- Speed is applied as velocity in your input direction instead of setting
+-- Humanoid.WalkSpeed: WalkSpeed stays at the normal 16, so a property check
+-- sees nothing unusual. Vertical velocity is preserved (gravity/jumps work).
+-- Note: if the server measures actual displacement speed, very high values
+-- can still flag - keep the slider to safer speeds if kicks persist.
+local function desiredSpeed()
+    if fastSpeedActive then return 95 end
+    if moveSpeedActive then return moveSpeed end
+    return 16
+end
+
+local function refreshSpeedEngine()
+    local target = desiredSpeed()
+    if speedConn then speedConn:Disconnect() speedConn = nil end
+    local h0 = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+    if h0 then h0.WalkSpeed = 16 end
+    if target <= 16 then return end
+    speedConn = RunService.RenderStepped:Connect(function()
+        local char = player.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if not hum or not root or hum.Health <= 0 then return end
+        local dir = hum.MoveDirection
+        if dir.Magnitude < 0.05 then return end
+        local flat = Vector3.new(dir.X, 0, dir.Z)
+        if flat.Magnitude < 0.05 then return end
+        local vel = root.AssemblyLinearVelocity
+        root.AssemblyLinearVelocity = Vector3.new(flat.Unit.X * target, vel.Y, flat.Unit.Z * target)
+    end)
+end
+
+PlayerSection:Section({Title = "Movement Speed Stuff"})
+current:Slider({
+    Flag = "movement_speed_value", -- config saving
+    Title = "Movement Speed Value",
+    Value = {Min = 1, Max = 100, Default = 16},
+    Step = 1,
+    Callback = function(v)
+        moveSpeed = v
+        refreshSpeedEngine()
+        notify("Movement Speed", "Value set to " .. v)
+    end
+})
+current:Toggle({
+    Flag = "movement_speed", -- config saving
+    Title = "Movement Speed",
+    Value = false,
+    Callback = function(state)
+        moveSpeedActive = state
+        refreshSpeedEngine()
+        notify("Movement Speed", state and "Enabled" or "Disabled")
+    end
+})
+current:Toggle({
+    Flag = "fast_speed", -- config saving
+    Title = "Fast Speed",
+    Value = false,
+    Callback = function(state)
+        fastSpeedActive = state
+        refreshSpeedEngine()
+        notify("Fast Speed", state and "Enabled" or "Disabled")
+    end
+})
+
+PlayerSection:Section({Title = "Speed Boost Stuff"})
+current:Slider({
+    Flag = "speed_boost_power", -- config saving
+    Title = "Speed Boost Power",
+    Value = {Min = 10, Max = 200, Default = 200},
+    Step = 1,
+    Callback = function(value)
+        boostPower = value
+        notify("Speed Boost", "Power set to: " .. tostring(value))
+    end
+})
+
+current:Slider({
+    Flag = "speed_boost_cooldown", -- config saving
+    Title = "Speed Boost Cooldown",
+    Value = {Min = 4, Max = 10, Default = 4},
+    Step = 0.1,
+    Callback = function(value)
+        cooldownDuration = value
+        notify("Speed Boost", "Cooldown set to: " .. tostring(value) .. "s")
+    end
+})
+
+current:Button({
+    Title = "Use Speed Boost",
+    Callback = function()
+        if boosting then
+            notify("Speed Boost", "On cooldown, wait " .. cooldownDuration .. "s", true)
+            return
+        end
+        boosting = true
+        PerformBoost()
+        task.delay(cooldownDuration, function() boosting = false end)
+    end
+})
+
+current:Keybind({
+    Flag = "boost_keybind", -- config saving
+    Title = "Boost Keybind",
+    Value = Enum.KeyCode.R,
+    Callback = function()
+        if boosting then
+            notify("Speed Boost", "On cooldown", true)
+            return
+        end
+        boosting = true
+        PerformBoost()
+        task.delay(cooldownDuration, function() boosting = false end)
+    end
+})
+
+
+-- ---- Fly (CFrame / Align / Velocity) ----
+local flyEnabled = false
+local flySpeed = 60
+local flyMode = "CFrame"
+local flyConnection = nil
+local flyAttachment = nil
+local flyLinearVelocity = nil
+local flyAlignOrientation = nil
+local alignButtonGui = nil
+local alignButtonVector = Vector3.zero
+local alignInputEndedConnection = nil
+
+local function removeAlignButtons()
+    if alignInputEndedConnection then alignInputEndedConnection:Disconnect(); alignInputEndedConnection = nil end
+    if alignButtonGui then pcall(function() alignButtonGui:Destroy() end); alignButtonGui = nil end
+    alignButtonVector = Vector3.zero
+end
+
+-- Six hold-to-move controls appear only when Fly is enabled in Align mode.
+local function createAlignButtons()
+    removeAlignButtons()
+    local playerGui = player:FindFirstChildOfClass("PlayerGui")
+    if not playerGui then return end
+
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "AweFlyAlignControls"
+    gui.ResetOnSpawn = false
+    gui.IgnoreGuiInset = true
+    gui.DisplayOrder = 50
+    gui.Parent = playerGui
+    alignButtonGui = gui
+
+    -- Keep track of each finger/mouse press so multiple directions can be held.
+    local heldInputs = {}
+    local function addButton(label, name, pos, direction)
+        local b = Instance.new("TextButton")
+        b.Name, b.Text = name, label
+        b.AnchorPoint = Vector2.new(0.5, 0.5)
+        b.Position, b.Size = pos, UDim2.fromOffset(54, 54)
+        b.BackgroundColor3 = Color3.fromRGB(48, 47, 35)
+        b.BackgroundTransparency = 0.22
+        b.BorderSizePixel = 0
+        b.AutoButtonColor = false
+        b.TextColor3 = Color3.fromRGB(220, 235, 190)
+        b.TextSize = 22
+        b.Font = Enum.Font.GothamBold
+        b.Parent = gui
+
+        local corner = Instance.new("UICorner")
+        corner.CornerRadius = UDim.new(1, 0)
+        corner.Parent = b
+        local stroke = Instance.new("UIStroke")
+        stroke.Color = Color3.fromRGB(190, 190, 150)
+        stroke.Transparency = 0.72
+        stroke.Thickness = 1
+        stroke.Parent = b
+
+        local active = {}
+        local function setInput(input, down)
+            if down then
+                if active[input] then return end
+                active[input] = true
+                heldInputs[input] = {direction = direction, button = b}
+                alignButtonVector += direction
+                b.BackgroundTransparency = 0.05
+            else
+                if not active[input] then return end
+                active[input] = nil
+                heldInputs[input] = nil
+                alignButtonVector -= direction
+                b.BackgroundTransparency = 0.22
+            end
+        end
+
+        b.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+                setInput(input, true)
+            end
+        end)
+        b.InputEnded:Connect(function(input)
+            setInput(input, false)
+        end)
+        b.MouseLeave:Connect(function()
+            -- Mouse release is also handled globally below; this only avoids a stuck mouse press.
+            for input in pairs(active) do
+                if input.UserInputType == Enum.UserInputType.MouseButton1 then setInput(input, false) end
+            end
+        end)
+        if not alignInputEndedConnection then
+            alignInputEndedConnection = UserInputService.InputEnded:Connect(function(input)
+                local entry = heldInputs[input]
+                if entry then
+                    heldInputs[input] = nil
+                    alignButtonVector -= entry.direction
+                    entry.button.BackgroundTransparency = 0.22
+                end
+            end)
+        end
+    end
+
+    -- D-pad: forward/back/left/right. Vertical controls sit to its right,
+    -- matching the on-screen arrangement in the reference image.
+    local cx, cy = 0.79, 0.765
+    addButton("▲", "Front", UDim2.fromScale(cx, cy - 0.085), Vector3.new(0, 0, -1))
+    addButton("▼", "Back", UDim2.fromScale(cx, cy + 0.085), Vector3.new(0, 0, 1))
+    addButton("◀", "Left", UDim2.fromScale(cx - 0.085, cy), Vector3.new(-1, 0, 0))
+    addButton("▶", "Right", UDim2.fromScale(cx + 0.085, cy), Vector3.new(1, 0, 0))
+    addButton("↑", "Up", UDim2.fromScale(cx + 0.18, cy - 0.055), Vector3.new(0, 1, 0))
+    addButton("↓", "Down", UDim2.fromScale(cx + 0.18, cy + 0.055), Vector3.new(0, -1, 0))
+end
+
+local function clearFlyConstraints()
+    for _, object in ipairs({flyLinearVelocity, flyAlignOrientation, flyAttachment}) do
+        if object then pcall(function() object:Destroy() end) end
+    end
+    flyLinearVelocity, flyAlignOrientation, flyAttachment = nil, nil, nil
+end
+
+local function stopFly()
+    if flyConnection then flyConnection:Disconnect() flyConnection = nil end
+    clearFlyConstraints()
+    removeAlignButtons()
+    local char = player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if root then
+        pcall(function()
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.AssemblyAngularVelocity = Vector3.zero
+        end)
+    end
+    if hum then
+        pcall(function()
+            hum.PlatformStand = false
+            hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+        end)
+    end
+end
+
+local function getFlyDirection(humanoid)
+    local camera = workspace.CurrentCamera
+    if not camera then return Vector3.zero end
+    local look = camera.CFrame.LookVector
+    local right = camera.CFrame.RightVector
+    local move = Vector3.zero
+    if UserInputService:IsKeyDown(Enum.KeyCode.W) then move += look end
+    if UserInputService:IsKeyDown(Enum.KeyCode.S) then move -= look end
+    if UserInputService:IsKeyDown(Enum.KeyCode.D) then move += right end
+    if UserInputService:IsKeyDown(Enum.KeyCode.A) then move -= right end
+    if UserInputService:IsKeyDown(Enum.KeyCode.Space) then move += Vector3.yAxis end
+    if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then move -= Vector3.yAxis end
+    if move.Magnitude < 0.05 and humanoid then
+        local thumbstick = humanoid.MoveDirection
+        if thumbstick.Magnitude > 0.05 then move = thumbstick end
+    end
+    if flyMode == "Align" and alignButtonVector.Magnitude > 0.01 then
+        move += camera.CFrame.LookVector * -alignButtonVector.Z
+        move += camera.CFrame.RightVector * alignButtonVector.X
+        move += Vector3.yAxis * alignButtonVector.Y
+    end
+    return move.Magnitude > 0.05 and move.Unit or Vector3.zero
+end
+
+local function makeAlignObjects(root)
+    flyAttachment = Instance.new("Attachment")
+    flyAttachment.Name = "AweFlyAttachment"
+    flyAttachment.Parent = root
+
+    flyLinearVelocity = Instance.new("LinearVelocity")
+    flyLinearVelocity.Name = "AweFlyLinearVelocity"
+    flyLinearVelocity.Attachment0 = flyAttachment
+    flyLinearVelocity.RelativeTo = Enum.ActuatorRelativeTo.World
+    flyLinearVelocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+    flyLinearVelocity.MaxForce = math.huge
+    flyLinearVelocity.VectorVelocity = Vector3.zero
+    flyLinearVelocity.Parent = root
+
+    flyAlignOrientation = Instance.new("AlignOrientation")
+    flyAlignOrientation.Name = "AweFlyAlignOrientation"
+    flyAlignOrientation.Mode = Enum.OrientationAlignmentMode.OneAttachment
+    flyAlignOrientation.Attachment0 = flyAttachment
+    flyAlignOrientation.MaxTorque = math.huge
+    flyAlignOrientation.Responsiveness = 25
+    flyAlignOrientation.CFrame = workspace.CurrentCamera and workspace.CurrentCamera.CFrame or root.CFrame
+    flyAlignOrientation.Parent = root
+end
+
+local function startFly()
+    stopFly()
+    local char = player.Character or player.CharacterAdded:Wait()
+    local root = char:WaitForChild("HumanoidRootPart", 5)
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not root or not hum then
+        notify("Fly", "Character not ready", true)
+        return
+    end
+    hum.PlatformStand = true
+    if flyMode == "Align" then makeAlignObjects(root); createAlignButtons() end
+
+    flyConnection = RunService.RenderStepped:Connect(function(dt)
+        if not flyEnabled or not root.Parent or hum.Health <= 0 then return end
+        local direction = getFlyDirection(hum)
+        local camera = workspace.CurrentCamera
+        if flyMode == "CFrame" then
+            if direction.Magnitude > 0 then
+                root.CFrame = root.CFrame + direction * flySpeed * math.clamp(dt or 0.016, 0, 0.05)
+            end
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.AssemblyAngularVelocity = Vector3.zero
+        elseif flyMode == "Align" then
+            if not flyLinearVelocity or not flyLinearVelocity.Parent then makeAlignObjects(root) end
+            flyLinearVelocity.VectorVelocity = direction * flySpeed
+            if camera and flyAlignOrientation then flyAlignOrientation.CFrame = camera.CFrame end
+        else -- Velocity mode
+            root.AssemblyLinearVelocity = direction * flySpeed
+            root.AssemblyAngularVelocity = Vector3.zero
+        end
+    end)
+end
+
+MainTab:Toggle({Flag = "fly", Title = "Fly", Desc = "WASD / thumbstick to move, Space up, Ctrl down", Value = false, Callback = function(state)
+    flyEnabled = state == true
+    if flyEnabled then startFly() else stopFly() end
+    notify("Fly", flyEnabled and ("Enabled (" .. flyMode .. ")") or "Disabled")
+end})
+MainTab:Slider({Flag = "fly_speed", Title = "Fly Speed", Value = {Min = 10, Max = 120, Default = 60}, Step = 1, Callback = function(v) flySpeed = math.clamp(tonumber(v) or 60, 10, 120) end})
+MainTab:Dropdown({Flag = "fly_mode", Title = "Fly Mode", Values = {"CFrame", "Align", "Velocity"}, Value = "CFrame", Callback = function(value)
+    flyMode = value == "Align" and "Align" or (value == "Velocity" and "Velocity" or "CFrame")
+    if flyEnabled then startFly() end
+    notify("Fly Mode", flyMode)
+end})
+player.CharacterAdded:Connect(function()
+    if flyEnabled then task.wait(0.5) startFly() end
+end)
+
+end -- MAIN TAB
+
+do -- ESP TAB
+-- ===== ESP SETTINGS =====
+
+local function staffInfo(target)
+    local ok, rank, name = pcall(function()
+        local groupId = tonumber(ESPSettings.StaffGroupId) or 0
+        if groupId <= 0 then return nil, nil end
+        return target:GetRankInGroup(groupId), game:GetService("GroupService"):GetGroupInfoAsync(groupId).Name
+    end)
+    if ok and rank then return rank, name end
+    return nil, nil
+end
+
+local function isStaff(target)
+    local rank = staffInfo(target)
+    return rank ~= nil and rank >= (ESPSettings.StaffMinRank or 2)
+end
+
+local PLAYER_FIELD_ICONS = {
+    ["Username"]     = "rbxassetid://125830440898222",
+    ["Display Name"] = "rbxassetid://132157025387985",
+    ["Health"]       = "rbxassetid://72334773924074",
+    ["Kills"]        = "rbxassetid://72143926854254",
+    ["Power"]        = "rbxassetid://77008070464606",
+    ["Speed"]        = "rbxassetid://108031197548210",
+    ["Jump"]         = "rbxassetid://89256713825390",
+    ["Glove"]        = "rbxassetid://139840422618088",
+    ["Staff"]        = "rbxassetid://115060707856373",
+}
+local PLAYER_FIELD_VALUES = {}
+for _, field in ipairs(ESPSettings.PlayerFields) do
+    table.insert(PLAYER_FIELD_VALUES, { Title = field, Icon = PLAYER_FIELD_ICONS[field] })
+end
+local function normalizePlayerFields(list)
+    local out = {}
+    for _, entry in pairs(type(list) == "table" and list or {}) do
+        local name = type(entry) == "table" and entry.Title or entry
+        if type(name) == "string" then table.insert(out, name) end
+    end
+    return out
+end
+local playerFieldsDropdown = ESPSettingsSection:Dropdown({
+    Flag = "esp_player_fields", -- config saving
+    Title = "Player ESP Fields",
+    Desc = "Which info to show on each player",
+    Values = PLAYER_FIELD_VALUES,
+    Multi = true,
+    AllowNone = true,
+    Value = {"Username","Display Name","Health","Kills","Power","Speed","Jump","Glove"},
+    Callback = function(list)
+        ESPSettings.PlayerFields = normalizePlayerFields(list)
+        notify("ESP Settings", "Player fields updated (" .. #ESPSettings.PlayerFields .. ")")
+    end
+})
+
+ESPSettingsSection:Input({
+    Flag = "esp_staff_group_id", -- config saving
+    Title = "Staff Group ID",
+    Desc = "Group used for Staff/Mod detection (0 = off)",
+    Value = "0",
+    Callback = function(v)
+        ESPSettings.StaffGroupId = tonumber(v) or 0
+        notify("ESP Settings", "Staff group set to " .. ESPSettings.StaffGroupId)
+    end
+})
+
+ESPSettingsSection:Slider({
+    Flag = "esp_staff_min_rank", -- config saving
+    Title = "Staff Minimum Rank",
+    Value = {Min = 1, Max = 255, Default = 2},
+    Step = 1,
+    Callback = function(v)
+        ESPSettings.StaffMinRank = math.floor(v)
+        notify("ESP Settings", "Min staff rank: " .. ESPSettings.StaffMinRank)
+    end
+})
+
+ESPSettingsSection:Toggle({
+    Flag = "esp_show_staff_only", -- config saving
+    Title = "Staff/Mod Only",
+    Desc = "Only ESP players at or above the staff rank",
+    Value = false,
+    Callback = function(state)
+        ESPSettings.ShowStaffOnly = state
+        notify("ESP Settings", state and "Staff-only ESP enabled" or "Showing all players")
+    end
+})
+
+ESPSettingsSection:Slider({
+    Flag = "esp_player_max_distance", -- config saving
+    Title = "Player Max Distance",
+    Value = {Min = 50, Max = 10000, Default = 10000},
+    Step = 50,
+    Callback = function(v)
+        ESPSettings.MaxDistance = v
+        notify("ESP Settings", "Player distance: " .. v)
+    end
+})
+
+ESPSettingsSection:Slider({
+    Flag = "esp_text_size", -- config saving
+    Title = "ESP Text Size",
+    Value = {Min = 10, Max = 40, Default = 19},
+    Step = 1,
+    Callback = function(v)
+        ESPSettings.TextSize = v
+        notify("ESP Settings", "Text size: " .. v)
+    end
+})
+
+ESPSettingsSection:Toggle({
+    Flag = "esp_show_distance", -- config saving
+    Title = "Show Studs Distance",
+    Value = true,
+    Callback = function(state) ESPSettings.ShowDistance = state end
+})
+
+ESPSettingsSection:Toggle({
+    Flag = "esp_health_bar", -- config saving
+    Title = "Health Bar",
+    Desc = "Color the highlight by remaining health",
+    Value = true,
+    Callback = function(state) ESPSettings.HealthBar = state end
+})
+
+-- ===== TRACERS (Drawing lines, ScreenGui fallback) =====
+local tracerLines = {}
+local tracerConn = nil
+local tracerGui = nil
+local tracerLastScan = 0
+local tracerTargets = {}
+
+local function projectToScreen(pos)
+    local cam = workspace.CurrentCamera
+    if not cam then return nil end
+    local ok, vec = pcall(function() return cam:WorldToViewportPoint(pos) end)
+    if not ok or not vec or vec.Z <= 0 then return nil end
+    return Vector2.new(vec.X, vec.Y)
+end
+
+local function makeTracerLine(color)
+    if type(Drawing) == "table" and Drawing.new then
+        local ok, line = pcall(function()
+            local l = Drawing.new("Line")
+            l.Thickness = 1
+            l.Color = color
+            l.Transparency = 1
+            return l
+        end)
+        if ok and line then return { kind = "drawing", obj = line } end
+    end
+    -- Fallback: rotated Frame in a ScreenGui
+    pcall(function()
+        if not tracerGui or not tracerGui.Parent then
+            tracerGui = Instance.new("ScreenGui")
+            tracerGui.Name = "SR_TracersGui"
+            tracerGui.ResetOnSpawn = false
+            local okGui = pcall(function() tracerGui.Parent = game:GetService("CoreGui") end)
+            if not okGui then tracerGui.Parent = player:WaitForChild("PlayerGui") end
+        end
+    end)
+    if not tracerGui then return nil end
+    local f = Instance.new("Frame")
+    f.BackgroundColor3 = color
+    f.BorderSizePixel = 0
+    f.AnchorPoint = Vector2.new(0.5, 0.5)
+    f.Parent = tracerGui
+    return { kind = "frame", obj = f }
+end
+
+local function setTracerLine(key, fromPos, toPos, color)
+    local line = tracerLines[key]
+    if not line then
+        line = makeTracerLine(color)
+        if not line then return end
+        tracerLines[key] = line
+    end
+    pcall(function()
+        if line.kind == "drawing" then
+            line.obj.From = fromPos
+            line.obj.To = toPos
+            line.obj.Color = color
+            line.obj.Visible = true
+        else
+            local mid = (fromPos + toPos) / 2
+            local delta = toPos - fromPos
+            line.obj.Position = UDim2.fromOffset(mid.X, mid.Y)
+            line.obj.Size = UDim2.fromOffset(math.max(delta.Magnitude, 1), 2)
+            line.obj.Rotation = math.deg(math.atan2(delta.Y, delta.X))
+            line.obj.BackgroundColor3 = color
+            line.obj.Visible = true
+        end
+    end)
+end
+
+local function hideTracerLine(line)
+    pcall(function() line.obj.Visible = false end)
+end
+
+local function removeTracerLine(key)
+    local line = tracerLines[key]
+    if not line then return end
+    pcall(function()
+        if line.kind == "drawing" and line.obj.Remove then line.obj:Remove()
+        elseif line.obj.Destroy then line.obj:Destroy() end
+    end)
+    tracerLines[key] = nil
+end
+
+local function clearAllTracers()
+    for key in pairs(tracerLines) do removeTracerLine(key) end
+    tracerLines = {}
+    if tracerGui then pcall(function() tracerGui:Destroy() end) tracerGui = nil end
+    for _, folderName in ipairs({"SR_Tracers_P", "SR_Tracers_I"}) do
+        local f = game:GetService("CoreGui"):FindFirstChild(folderName)
+        if f then pcall(function() f:Destroy() end) end
+    end
+end
+
+local function scanTracerTargets()
+    tracerTargets = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player then
+            local char = p.Character
+            local part = char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Head"))
+            if part then
+                table.insert(tracerTargets, { key = "P:" .. p.Name, part = part, maxDist = ESPSettings.MaxDistance, color = ESPSettings.CustomLineColor })
+            end
+        end
+    end
+    local itemsFolder = workspace:FindFirstChild("Items")
+    if itemsFolder then
+        for _, obj in ipairs(itemsFolder:GetChildren()) do
+            local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
+            if part then
+                local okId, debugId = pcall(function() return obj:GetDebugId() end)
+                table.insert(tracerTargets, { key = "I:" .. tostring(obj) .. ":" .. tostring(okId and debugId or ""), part = part, maxDist = ESPSettings.ItemMaxDistance, color = Color3.fromRGB(255, 170, 60) })
+            end
+        end
+    end
+end
+
+local function updateTracers()
+    local char = player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    local now = os.clock()
+    if now - tracerLastScan >= 0.5 then
+        tracerLastScan = now
+        scanTracerTargets()
+    end
+    local fromScreen = projectToScreen(root.Position)
+    local seen = {}
+    for _, target in ipairs(tracerTargets) do
+        local part = target.part
+        if part and part.Parent then
+            local dist = (root.Position - part.Position).Magnitude
+            local toScreen = projectToScreen(part.Position)
+            if fromScreen and toScreen and dist <= target.maxDist then
+                seen[target.key] = true
+                setTracerLine(target.key, fromScreen, toScreen, target.color)
+            elseif tracerLines[target.key] then
+                hideTracerLine(tracerLines[target.key])
+            end
+        end
+    end
+    for key in pairs(tracerLines) do
+        if not seen[key] then hideTracerLine(tracerLines[key]) end
+    end
+end
+
+local function setTracersEnabled(state)
+    ESPSettings.Tracers = state == true
+    if tracerConn then tracerConn:Disconnect() tracerConn = nil end
+    if state then
+        tracerLastScan = 0
+        scanTracerTargets()
+        tracerConn = RunService.RenderStepped:Connect(updateTracers)
+    else
+        clearAllTracers()
+    end
+end
+
+ESPSettingsSection:Toggle({
+    Flag = "esp_tracers", -- config saving
+    Title = "Tracers",
+    Desc = "Draw a line from you to each player/item",
+    Value = false,
+    Callback = function(state)
+        setTracersEnabled(state)
+        notify("ESP Settings", state and "Tracers enabled" or "Tracers disabled")
+    end
+})
+
+ESPSettingsSection:Slider({
+    Flag = "esp_item_max_distance", -- config saving
+    Title = "Item Max Distance",
+    Value = {Min = 100, Max = 5000, Default = 1500},
+    Step = 100,
+    Callback = function(v) ESPSettings.ItemMaxDistance = v end
+})
+
+ESPSettingsSection:Toggle({
+    Flag = "esp_item_show_distance", -- config saving
+    Title = "Item Show Studs",
+    Value = true,
+    Callback = function(state) ESPSettings.ItemShowDistance = state end
+})
+
+espColorPicker = ESPSettingsSection:Colorpicker({
+    Flag = "esp_custom_color", -- config saving
+    Default = ESPSettings.CustomLineColor,
+    Title = "Custom ESP Color",
+    Callback = function(color)
+        ESPSettings.CustomLineColor = color
+        notify("ESP Settings", "ESP color updated")
+    end
+})
+
+-- ===== SHARED ESP STATE (prevents duplicates on toggle) =====
+local playerESP = { Active=false, Conn=nil, Folder=nil, Rows={} }
+local itemESP  = { Active=false, Conn=nil, Folder=nil, Rows={} }
+
+local function clearEspTable(t)
+    for _, row in pairs(t.Rows) do
+        for _, obj in pairs(row) do
+            if typeof(obj)=="Instance" then pcall(function() obj:Destroy() end) end
+        end
+    end
+    t.Rows = {}
+    if t.Folder then pcall(function() t.Folder:Destroy() end) t.Folder=nil end
+    if t.Conn then t.Conn:Disconnect() t.Conn=nil end
+end
+
+local function readStatValue(target, names)
+    for _, name in ipairs(names) do
+        local ok, val = pcall(function()
+            local ls = target:FindFirstChild("leaderstats")
+            local v = ls and ls:FindFirstChild(name)
+            if v and v.Value ~= nil then return tostring(v.Value) end
+            local a = target:GetAttribute(name)
+            if a ~= nil then return tostring(a) end
+            local c = target.Character
+            if c then
+                local cv = c:FindFirstChild(name, true)
+                if cv and cv.Value ~= nil then return tostring(cv.Value) end
+                local ca = c:GetAttribute(name)
+                if ca ~= nil then return tostring(ca) end
+            end
+            return nil
+        end)
+        if ok and val then return val end
+    end
+    return "0"
+end
+
+local function healthColor(frac)
+    if frac > 0.75 then return Color3.fromRGB(80,255,120)
+    elseif frac > 0.5 then return Color3.fromRGB(140,255,160)
+    elseif frac > 0.25 then return Color3.fromRGB(255,220,60)
+    elseif frac > 0 then return Color3.fromRGB(255,60,60)
+    else return Color3.fromRGB(160,30,30) end
+end
+
+local function rgbString(c)
+    return string.format("rgb(%d,%d,%d)", math.floor(c.R*255), math.floor(c.G*255), math.floor(c.B*255))
+end
+
+local function hasField(field)
+    for _, f in ipairs(ESPSettings.PlayerFields) do
+        if tostring(f)==field then return true end
+    end
+    return false
+end
+
+local function buildPlayerText(target, dist, rank, groupName)
+    local parts = {}
+    if hasField("Username") then table.insert(parts, '<font color="rgb(255,255,255)">' .. target.Name .. '</font>') end
+    if hasField("Display Name") then table.insert(parts, '<font color="rgb(200,220,255)">' .. target.DisplayName .. '</font>') end
+    if ESPSettings.ShowDistance then table.insert(parts, '<font color="rgb(180,180,180)">Studs: ' .. dist .. '</font>') end
+    local char = target.Character
+    local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+    if hasField("Health") and humanoid then
+        local frac = humanoid.MaxHealth>0 and humanoid.Health/humanoid.MaxHealth or 0
+        table.insert(parts, '<font color="' .. rgbString(healthColor(frac)) .. '">Health: ' .. math.floor(humanoid.Health) .. '/' .. math.floor(humanoid.MaxHealth) .. '</font>')
+    end
+    if hasField("Kills") then table.insert(parts, '<font color="rgb(80,170,255)">Kills: ' .. readStatValue(target,{"Kills","Kill","KOs"}) .. '</font>') end
+    if hasField("Power") then table.insert(parts, '<font color="rgb(255,80,80)">Power: ' .. readStatValue(target,{"Power","Strength","Slaps"}) .. '</font>') end
+    if hasField("Speed") then table.insert(parts, '<font color="rgb(255,235,70)">Speed: ' .. readStatValue(target,{"Speed","WalkSpeed"}) .. '</font>') end
+    if hasField("Jump") then table.insert(parts, '<font color="rgb(120,200,255)">Jump: ' .. readStatValue(target,{"Jump","JumpPower"}) .. '</font>') end
+    if hasField("Glove") then table.insert(parts, '<font color="rgb(255,255,255)">Glove: ' .. readStatValue(target,{"Glove"}) .. '</font>') end
+    if hasField("Staff") and rank then
+        local label = groupName and (groupName .. ': ' .. rank) or ('Rank: ' .. rank)
+        table.insert(parts, '<font color="rgb(255,150,50)">' .. label .. '</font>')
+    end
+    return table.concat(parts, "\n")
+end
+
+ESPSection:Toggle({
+    Flag = "esp_player_stats", -- config saving
+    Title = "Player Stats ESP",
+    Value = false,
+    Callback = function(state)
+        clearEspTable(playerESP)
+        playerESP.Active = state
+        if not state then notify("Player Stats ESP","Disabled") return end
+        playerESP.Folder = Instance.new("Folder")
+        playerESP.Folder.Name = "SR_PlayerESP"
+        playerESP.Folder.Parent = game:GetService("CoreGui")
+        local function add(target)
+            if target==player then return end
+            local char=target.Character
+            local head=char and char:FindFirstChild("Head")
+            if not head then return end
+            local h=Instance.new("Highlight")
+            h.FillColor=Color3.fromRGB(0,170,255)
+            h.OutlineColor=Color3.fromRGB(255,255,255)
+            h.FillTransparency=0.72
+            h.Adornee=char
+            h.Parent=playerESP.Folder
+            local bb=Instance.new("BillboardGui")
+            bb.Size=UDim2.fromOffset(360,170)
+            bb.StudsOffset=Vector3.new(0,4.5,0)
+            bb.AlwaysOnTop=true
+            bb.MaxDistance=10000
+            bb.Adornee=head
+            bb.Parent=playerESP.Folder
+            local label=Instance.new("TextLabel")
+            label.Size=UDim2.fromScale(1,1)
+            label.BackgroundTransparency=1
+            label.Font=Enum.Font.GothamBold
+            label.TextSize=19
+            label.TextWrapped=true
+            label.RichText=true
+            label.TextStrokeTransparency=0.2
+            label.TextStrokeColor3=Color3.fromRGB(0,0,0)
+            label.Parent=bb
+            playerESP.Rows[target]={h,bb,label}
+        end
+        for _,p in ipairs(Players:GetPlayers()) do add(p) end
+        local acc=0
+        playerESP.Conn=RunService.Heartbeat:Connect(function()
+            if not playerESP.Active then return end
+            acc+=1
+            if acc<4 then return end
+            acc=0
+            local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+            for target,row in pairs(playerESP.Rows) do
+                local char=target.Character
+                local head=char and char:FindFirstChild("Head")
+                if not char or not char.Parent or not head then
+                    for _,o in ipairs(row) do pcall(function() o:Destroy() end) end
+                    playerESP.Rows[target]=nil
+                else
+                    local humanoid=char:FindFirstChildOfClass("Humanoid")
+                    local hp=humanoid and humanoid.Health or 0
+                    local max=humanoid and humanoid.MaxHealth or 100
+                    local hcolor=rgbString(healthColor(max>0 and hp/max or 0))
+                    local dist=root and math.floor((root.Position-head.Position).Magnitude) or 0
+                    if dist <= ESPSettings.MaxDistance then
+                        local rank, groupName = staffInfo(target)
+                        if not ESPSettings.ShowStaffOnly or (rank and rank >= ESPSettings.StaffMinRank) then
+                            row[3].Text = buildPlayerText(target, dist, rank, groupName)
+                            row[3].TextSize = ESPSettings.TextSize
+                            if ESPSettings.HealthBar then row[1].FillColor = healthColor(max>0 and hp/max or 0) end
+                        else
+                            row[3].Text = ""
+                        end
+                    else
+                        row[3].Text = ""
+                    end
+                end
+            end
+        end)
+        notify("Player Stats ESP","Enabled")
+    end
+})
+
+-- ===== ITEM ESP (Tools in workspace.Items) =====
+local itemESP = { Active=false, Conn=nil, Folder=nil, Rows={} }
+local itemColors={
+    ["True Power"]=Color3.fromRGB(255,255,255),
+    ["Potion of Strength"]=Color3.fromRGB(255,72,86),
+    ["Bull's Essence"]=Color3.fromRGB(255,72,86),
+    ["Boba"]=Color3.fromRGB(255,226,82),
+    ["Speed Potion"]=Color3.fromRGB(255,226,82),
+    ["Frog Potion"]=Color3.fromRGB(92,170,255),
+    ["Healing Potion"]=Color3.fromRGB(98,255,142),
+    ["First Aid Kit"]=Color3.fromRGB(98,255,142),
+    ["Apple"]=Color3.fromRGB(98,255,142),
+    ["Bandage"]=Color3.fromRGB(98,255,142),
+    ["Forcefield Crystal"]=Color3.fromRGB(96,245,255),
+    ["Cube of Ice"]=Color3.fromRGB(96,245,255),
+    ["Gravitation Shard"]=Color3.fromRGB(190,116,255),
+    ["Lightning Potion"]=Color3.fromRGB(190,116,255),
+    ["Bomb"]=Color3.fromRGB(255,145,72),
+    ["Bombs"]=Color3.fromRGB(255,145,72),
+    ["Tomahawk"]=Color3.fromRGB(255,145,72),
+    ["Meteor Crate"]=Color3.fromRGB(255,200,80),
+}
+local function clearItemESP()
+    -- ONLY destroy ESP-created objects (Highlight, BillboardGui, TextLabel).
+    -- NEVER touch the real item Tools/Handles stored at indexes 4 and 5.
+    for _,row in pairs(itemESP.Rows) do
+        for i=1,3 do
+            local o=row[i]
+            if typeof(o)=="Instance" then pcall(function() o:Destroy() end) end
+        end
+    end
+    itemESP.Rows={}
+    if itemESP.Folder then pcall(function() itemESP.Folder:Destroy() end) itemESP.Folder=nil end
+    if itemESP.Conn then itemESP.Conn:Disconnect() itemESP.Conn=nil end
+end
+local function rootIsMimic(root)
+    local ok, trap = pcall(function() return root:GetAttribute("MimicTrap") end)
+    if ok and trap ~= nil and trap ~= false then return true end
+    for _, d in ipairs(root:GetDescendants()) do
+        local ok2, v = pcall(function() return d:GetAttribute("MimicTrap") end)
+        if ok2 and v ~= nil and v ~= false then return true end
+    end
+    return false
+end
+
+local function itemPartOf(root)
+    if root:IsA("BasePart") then return root end
+    local handle = root:FindFirstChild("Handle")
+    if handle and handle:IsA("BasePart") then return handle end
+    return root:FindFirstChildWhichIsA("BasePart", true)
+end
+
+local function scanItemESPRoots(mode)
+    local out = {}
+    local itemsFolder = workspace:FindFirstChild("Items")
+    if not itemsFolder then return out end
+    for _, root in ipairs(itemsFolder:GetChildren()) do
+        local part = itemPartOf(root)
+        if part and part.Parent then
+            local isMimic = rootIsMimic(root)
+            local include = (mode == "real" and not isMimic) or (mode == "fake" and isMimic) or (mode == "all")
+            if include then
+                table.insert(out, { root = root, part = part, color = itemColors[root.Name] or Color3.fromRGB(235, 245, 255) })
+            end
+        end
+    end
+    return out
+end
+
+local function addItemESPEntry(entry)
+    local root, part, color = entry.root, entry.part, entry.color
+    local h = Instance.new("Highlight")
+    h.FillColor = color
+    h.OutlineColor = color
+    h.FillTransparency = 0.6
+    h.OutlineTransparency = 0
+    h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    h.Adornee = part
+    h.Parent = itemESP.Folder
+    local bb = Instance.new("BillboardGui")
+    bb.Size = UDim2.fromOffset(250, 56)
+    bb.StudsOffset = Vector3.new(0, 2.5, 0)
+    bb.AlwaysOnTop = true
+    bb.MaxDistance = 1500
+    bb.Adornee = part
+    bb.Parent = itemESP.Folder
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.fromScale(1, 1)
+    label.BackgroundTransparency = 1
+    label.Font = Enum.Font.GothamBlack
+    label.TextSize = 19
+    label.TextStrokeTransparency = 0.1
+    label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+    label.RichText = true
+    if rootIsMimic(root) then label.Text = "MIMIC" end
+    label.Parent = bb
+    itemESP.Rows[root] = { h, bb, label, root, part, color }
+end
+
+-- Adds newly spawned items, removes despawned ones. Called on enable and
+-- periodically while active, so later-spawned items (incl. mimics) appear.
+local function refreshItemESP(mode)
+    local seen = {}
+    for _, entry in ipairs(scanItemESPRoots(mode)) do
+        seen[entry.root] = true
+        if not itemESP.Rows[entry.root] then addItemESPEntry(entry) end
+    end
+    for root, row in pairs(itemESP.Rows) do
+        if not seen[root] then
+            for i = 1, 3 do
+                local o = row[i]
+                if typeof(o) == "Instance" then pcall(function() o:Destroy() end) end
+            end
+            itemESP.Rows[root] = nil
+        end
+    end
+    local n = 0
+    for _ in pairs(itemESP.Rows) do n += 1 end
+    return n
+end
+
+local function buildItemESP(mode)
+    itemESP.Folder = Instance.new("Folder")
+    itemESP.Folder.Name = "SR_ItemESP"
+    itemESP.Folder.Parent = game:GetService("CoreGui")
+    return refreshItemESP(mode)
+end
+
+local function startItemESP(mode, label)
+    clearItemESP()
+    itemESP.Mode = mode
+    itemESP.Active = true
+    local found = buildItemESP(mode)
+    local acc, scanAcc = 0, 0
+    itemESP.Conn = RunService.Heartbeat:Connect(function()
+        if not itemESP.Active or itemESP.Mode ~= mode then return end
+        scanAcc += 1
+        if scanAcc >= 60 then
+            scanAcc = 0
+            refreshItemESP(mode)
+        end
+        acc += 1
+        if acc < 10 then return end
+        acc = 0
+        local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        for _, row in pairs(itemESP.Rows) do
+            local tool, handle = row[4], row[5]
+            if not tool.Parent or not handle.Parent then
+                for i = 1, 3 do
+                    local o = row[i]
+                    if typeof(o) == "Instance" then pcall(function() o:Destroy() end) end
+                end
+            elseif root then
+                local dist = math.floor((root.Position - handle.Position).Magnitude)
+                if dist <= ESPSettings.ItemMaxDistance then
+                    local txt = '<font color="' .. rgbString(row[6]) .. '">' .. tool.Name .. '</font>'
+                    if ESPSettings.ItemShowDistance then txt = txt .. ' <font color="rgb(255,255,255)">Studs: ' .. dist .. '</font>' end
+                    row[3].Text = txt
+                else
+                    row[3].Text = ""
+                end
+            end
+        end
+    end)
+    notify(label, "Enabled - " .. found .. " tools found", found == 0)
+end
+
+local function stopItemESP(label)
+    clearItemESP()
+    itemESP.Active = false
+    notify(label, "Disabled")
+end
+
+ESPSection:Toggle({
+    Flag = "esp_items_real", -- config saving
+    Title = "Items ESP",
+    Desc = "Real items only (no MimicTrap attribute)",
+    Value = false,
+    Callback = function(state)
+        if state then startItemESP("real", "Items ESP") else stopItemESP("Items ESP") end
+    end
+})
+ESPSection:Toggle({
+    Flag = "esp_items_fake", -- config saving
+    Title = "Fake/Mimic Items ESP",
+    Desc = "Only items with the MimicTrap attribute",
+    Value = false,
+    Callback = function(state)
+        if state then startItemESP("fake", "Fake/Mimic Items ESP") else stopItemESP("Fake/Mimic Items ESP") end
+    end
+})
+ESPSection:Toggle({
+    Flag = "esp_items_all", -- config saving
+    Title = "All Items ESP",
+    Desc = "Both real and fake items",
+    Value = false,
+    Callback = function(state)
+        if state then startItemESP("all", "All Items ESP") else stopItemESP("All Items ESP") end
+    end
+})
+end -- ESP TAB
+
+-- ============ COMBAT TAB ============
+do -- COMBAT TAB
+local function getEquippedTool()
+    local char = player.Character
+    if not char then return nil end
+    for _, child in ipairs(char:GetChildren()) do
+        if child:IsA("Tool") then return child end
+    end
+    return nil
+end
+
+local function getPlayerNames()
+    local names = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player then table.insert(names, p.Name) end
+    end
+    table.sort(names)
+    return names
+end
+
+local function getPlayerDropdownValues()
+    local values = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player then
+            local icon = "rbxassetid://7734059095"
+            pcall(function()
+                local content = Players:GetUserThumbnailAsync(p.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+                if content and content ~= "" then icon = content end
+            end)
+            table.insert(values, { Title = p.Name, Icon = icon })
+        end
+    end
+    table.sort(values, function(a, b) return a.Title < b.Title end)
+    return values
+end
+
+local function selectedPlayerName(value)
+    return type(value) == "table" and value.Title or value
+end
+
+local function pumpkinSafeTP(targetPart)
+    local char = player.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp or not targetPart then return end
+    local targetPos = targetPart.Position
+    local params = RaycastParams.new()
+    params.FilterDescendantsInstances = {char}
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    local chosen = nil
+    for _, dir in ipairs({Vector3.new(3,0,0), Vector3.new(-3,0,0), Vector3.new(0,0,3), Vector3.new(0,0,-3)}) do
+        if not workspace:Raycast(targetPos, dir, params) then chosen = dir break end
+    end
+    if chosen then
+        hrp.CFrame = CFrame.new(targetPos + chosen, targetPos)
+    else
+        local cam = workspace.CurrentCamera
+        local right = cam and cam.CFrame.RightVector or Vector3.new(1,0,0)
+        hrp.CFrame = CFrame.new(targetPos + right * 4, targetPos)
+    end
+end
+
+-- ===== KILL PLAYER / TP TO PLAYER =====
+local TargetPlayerName = nil
+local SelectedTPPlayerName = nil
+local TPPlayerDropdown
+local killEnabled = false
+local killThread = nil
+
+local TargetDropdown = CombatTab:Dropdown({
+    Title = "Kill Player Target",
+    Desc = "Select a player to target for Kill Player",
+    Values = getPlayerDropdownValues(),
+    Callback = function(Selected) TargetPlayerName = selectedPlayerName(Selected) end
+})
+
+CombatTab:Button({
+    Title = "Refresh Target List",
+    Callback = function()
+        local names = getPlayerNames()
+        if TargetPlayerName and not table.find(names, TargetPlayerName) then TargetPlayerName = nil end
+        if SelectedTPPlayerName and not table.find(names, SelectedTPPlayerName) then SelectedTPPlayerName = nil end
+        pcall(function()
+            TargetDropdown:Refresh(getPlayerDropdownValues())
+            if TPPlayerDropdown then TPPlayerDropdown:Refresh(getPlayerDropdownValues()) end
+        end)
+        notify("Target List", "Updated - " .. #names .. " players")
+    end
+})
+
+CombatTab:Toggle({
+    Flag = "kill_player_enabled", -- config saving
+    Title = "Kill Player (kills target)",
+    Value = false,
+    Callback = function(state)
+        killEnabled = state
+        if killThread then task.cancel(killThread) killThread = nil end
+        if not state then notify("Kill Player", "Disabled") return end
+        killThread = task.spawn(function()
+            while killEnabled do
+                local target = TargetPlayerName and Players:FindFirstChild(TargetPlayerName)
+                local root = target and target.Character and target.Character:FindFirstChild("HumanoidRootPart")
+                if root then
+                    if canTeleport() then
+                        pumpkinSafeTP(root)
+                        task.wait(0.5)
+                    else
+                        task.wait(2)
+                    end
+                else
+                    task.wait(1)
+                end
+            end
+        end)
+        notify("Kill Player", "Enabled")
+    end
+})
+
+TPPlayerDropdown = CombatTab:Dropdown({
+    Title = "Select Player to TP",
+    Desc = "Choose a player to teleport to safely",
+    Values = getPlayerDropdownValues(),
+    Callback = function(Selected) SelectedTPPlayerName = selectedPlayerName(Selected) end
+})
+
+CombatTab:Button({
+    Title = "Teleport to Selected Player",
+    Callback = function()
+        if not SelectedTPPlayerName then notify("Teleport", "No player selected!", true) return end
+        local target = Players:FindFirstChild(SelectedTPPlayerName)
+        local root = target and target.Character and target.Character:FindFirstChild("HumanoidRootPart")
+        if root then
+            if not canTeleport() then return end
+            pumpkinSafeTP(root)
+            notify("Teleport", "Teleported to " .. target.Name)
+        else
+            notify("Teleport", "Target invalid or dead", true)
+        end
+    end
+})
+
+CombatTab:Divider()
+
+-- ===== HITBOX =====
+local hitboxEnabled = false
+local hitboxSize = 10
+CombatTab:Toggle({
+    Flag = "hitbox_enabled", -- config saving
+    Title = "Hitbox",
+    Value = false,
+    Callback = function(state)
+        hitboxEnabled = state
+        if not state then
+            for _, v in ipairs(Players:GetPlayers()) do
+                local root = v ~= player and v.Character and v.Character:FindFirstChild("HumanoidRootPart")
+                if root then root.Size = Vector3.new(2,2,1) root.Transparency = 1 end
+            end
+            notify("Hitbox", "Disabled") return
+        end
+        task.spawn(function()
+            while hitboxEnabled do
+                for _, v in ipairs(Players:GetPlayers()) do
+                    local char = v ~= player and v.Character
+                    local root = char and char:FindFirstChild("HumanoidRootPart")
+                    local hum = char and char:FindFirstChildOfClass("Humanoid")
+                    if root and hum and hum.Health > 0 then
+                        root.Size = Vector3.new(hitboxSize, hitboxSize, hitboxSize)
+                        root.Transparency = 0.65
+                        root.CanCollide = false
+                    end
+                end
+                task.wait()
+            end
+        end)
+        notify("Hitbox", "Enabled")
+    end
+})
+CombatTab:Slider({
+    Flag = "hitbox_size", -- config saving
+    Title = "Hitbox Size",
+    Value = {Min=5, Max=15, Default=10},
+    Step = 1,
+    Callback = function(v) hitboxSize = v notify("Hitbox", "Size: " .. v) end
+})
+
+CombatTab:Divider()
+
+-- ===== SLAP AURA =====
+local slapAuraEnabled = false
+local slapAuraThread = nil
+local playSlapAnimationOnce
+CombatTab:Toggle({
+    Flag = "slap_aura", -- config saving
+    Title = "Slap Aura",
+    Value = false,
+    Callback = function(state)
+        slapAuraEnabled = state
+        if slapAuraThread then task.cancel(slapAuraThread) slapAuraThread = nil end
+        if not state then notify("Slap Aura", "Disabled") return end
+        slapAuraThread = task.spawn(function()
+            while slapAuraEnabled do
+                local remote = getSlapRemote()
+                local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+                if remote and root then
+                    local slappedAny = false
+                    for _, target in ipairs(Players:GetPlayers()) do
+                        local char = target ~= player and target.Character
+                        local tr = char and char:FindFirstChild("HumanoidRootPart")
+                        local hum = char and char:FindFirstChildOfClass("Humanoid")
+                        if tr and hum and hum.Health > 0 and (root.Position - tr.Position).Magnitude <= 13 then
+                            pcall(function() remote:FireServer(tr) end)
+                            slappedAny = true
+                        end
+                    end
+                    if slappedAny then playSlapAnimationOnce() end
+                end
+                task.wait(0.5)
+            end
+        end)
+        notify("Slap Aura", "Enabled")
+    end
+})
+local playSlapAnim = false
+local slapAnimCache = { Tool = nil, Track = nil, Humanoid = nil }
+playSlapAnimationOnce = function()
+    if not playSlapAnim then return end
+    pcall(function()
+        local char = player.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local animator = hum and hum:FindFirstChildOfClass("Animator")
+        local tool = getEquippedTool()
+        local animInst = tool and tool:FindFirstChildOfClass("Animation", true)
+        if animInst and animator and hum.Health > 0 then
+            if slapAnimCache.Tool ~= tool or slapAnimCache.Humanoid ~= hum or not slapAnimCache.Track then
+                local track = animator:LoadAnimation(animInst)
+                track.Priority = Enum.AnimationPriority.Action
+                slapAnimCache = { Tool = tool, Track = track, Humanoid = hum }
+            end
+            local track = slapAnimCache.Track
+            if track and track.IsPlaying then track:Stop(0.05) end
+            if track then track:Play(0.05) end
+        elseif tool then
+            -- No Animation instance in the glove: Activate runs its own script/anim
+            tool:Activate()
+        end
+    end)
+end
+
+CombatTab:Toggle({
+    Flag = "play_slap_animation", -- config saving
+    Title = "Play Slap Animation",
+    Desc = "only works with slap aura",
+    Value = false,
+    Callback = function(state)
+        playSlapAnim = state
+        slapAnimCache = { Tool = nil, Track = nil, Humanoid = nil }
+        notify("Slap Aura", state and "Animation on" or "Animation off")
+    end
+})
+
+-- ===== AUTO SLAP =====
+local autoSlapEnabled = false
+local autoSlapThread = nil
+local function tapEquippedGlove()
+    local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+    if not root then return false end
+    local range = hitboxEnabled and hitboxSize * 1.5 or 13
+    local targets = {}
+    for _, target in ipairs(Players:GetPlayers()) do
+        local char = target ~= player and target.Character
+        local tr = char and char:FindFirstChild("HumanoidRootPart")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if tr and hum and hum.Health > 0 and (root.Position - tr.Position).Magnitude <= range then
+            table.insert(targets, tr)
+        end
+    end
+    if #targets == 0 then return false end
+    if playSlapAnim then
+        playSlapAnimationOnce()
+    else
+        local tool = getEquippedTool()
+        if tool then pcall(function() tool:Activate() end) end
+    end
+    local remote = getSlapRemote()
+    if remote then
+        for _, tr in ipairs(targets) do pcall(function() remote:FireServer(tr) end) end
+    end
+    return true
+end
+CombatTab:Toggle({
+    Flag = "auto_slap", -- config saving
+    Title = "Auto Slap",
+    Value = false,
+    Callback = function(state)
+        autoSlapEnabled = state
+        if autoSlapThread then task.cancel(autoSlapThread) autoSlapThread = nil end
+        if not state then notify("Auto Slap", "Disabled") return end
+        autoSlapThread = task.spawn(function()
+            while autoSlapEnabled do
+                tapEquippedGlove()
+                task.wait(0.5)
+            end
+        end)
+        notify("Auto Slap", "Enabled")
+    end
+})
+
+CombatTab:Divider()
+
+-- ===== AUTO WIN =====
+local autoWinMode = "One at a time"
+local autoWinEnabled = false
+local autoWinThread = nil
+local AUTO_WIN_INTERVAL = 3
+local TARGETS_BEFORE_PAUSE = 5
+local PAUSE_DURATION = 10
+local autoWinHitCount = 0
+local autoWinPauseUntil = 0
+local autoWinTarget = nil
+
+CombatTab:Dropdown({
+    Flag = "auto_win_mode", -- config saving
+    Title = "Auto Win Mode",
+    Desc = "Choose how Auto Win selects players",
+    Values = {
+        { Title = "One at a time", Icon = "rbxassetid://73658327984803" },
+        { Title = "Slap All", Icon = "rbxassetid://125446067905698" },
+    },
+    Value = "One at a time",
+    Callback = function(sel)
+        autoWinMode = type(sel) == "table" and (sel.Title or sel[1] or "One at a time") or (sel or "One at a time")
+        autoWinTarget = nil autoWinHitCount = 0 autoWinPauseUntil = 0
+    end
+})
+
+local function getAutoWinRoot(target)
+    if not target then return nil end
+    local char = target.Character
+    if not char then return nil end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not hum or hum.Health <= 0 or not root then return nil end
+    return root
+end
+local function isRagdolled(target)
+    local char = target and target.Character
+    if not char then return true end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum or hum.Health <= 0 then return true end
+    local v = char:FindFirstChild("Ragdolled", true)
+    if v and v:IsA("BoolValue") then return v.Value end
+    return hum.PlatformStand
+end
+local function closestAutoWinPlayer(skipRagdoll)
+    local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+    if not root then return nil end
+    local best, bestDist = nil, math.huge
+    for _, target in ipairs(Players:GetPlayers()) do
+        local tr = target ~= player and getAutoWinRoot(target)
+        if tr and not (skipRagdoll and isRagdolled(target)) then
+            local d = (root.Position - tr.Position).Magnitude
+            if d < bestDist then bestDist = d best = target end
+        end
+    end
+    return best
+end
+
+CombatTab:Toggle({
+    Flag = "auto_win", -- config saving
+    Title = "Auto Win",
+    Value = false,
+    Callback = function(state)
+        autoWinEnabled = state
+        if autoWinThread then task.cancel(autoWinThread) autoWinThread = nil end
+        if not state then
+            autoWinTarget = nil autoWinHitCount = 0 autoWinPauseUntil = 0
+            notify("Auto Win", "Disabled") return
+        end
+        autoWinThread = task.spawn(function()
+            while autoWinEnabled do
+                task.wait(AUTO_WIN_INTERVAL)
+                if os.clock() < autoWinPauseUntil then continue end
+                pcall(function()
+                    local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+                    if not root then return end
+                    if not canTeleport() then return end
+                    if autoWinMode == "One at a time" then
+                        if not autoWinTarget or not getAutoWinRoot(autoWinTarget) then
+                            autoWinTarget = closestAutoWinPlayer(false)
+                        end
+                        local tr = getAutoWinRoot(autoWinTarget)
+                        if tr then pumpkinSafeTP(tr) end
+                    else
+                        local target = closestAutoWinPlayer(true)
+                        local tr = getAutoWinRoot(target)
+                        if tr and not isRagdolled(target) then
+                            pumpkinSafeTP(tr)
+                            autoWinHitCount += 1
+                            if autoWinHitCount >= TARGETS_BEFORE_PAUSE then
+                                autoWinHitCount = 0
+                                autoWinPauseUntil = os.clock() + PAUSE_DURATION
+                                autoWinTarget = nil
+                            end
+                        end
+                    end
+                end)
+            end
+        end)
+        notify("Auto Win", "Enabled")
+    end
+})
+
+CombatTab:Divider()
+
+-- ===== TOMAHAWK AURA =====
+local tomahawkEnabled = false
+local tomahawkRange = 20
+local tomahawkThread = nil
+CombatTab:Toggle({
+    Flag = "tomahawk_aura", -- config saving
+    Title = "Tomahawk Aura",
+    Value = false,
+    Callback = function(state)
+        tomahawkEnabled = state
+        if tomahawkThread then task.cancel(tomahawkThread) tomahawkThread = nil end
+        if not state then notify("Tomahawk Aura", "Disabled") return end
+        tomahawkThread = task.spawn(function()
+            while tomahawkEnabled do
+                local char = player.Character
+                if char and char:FindFirstChild("Tomahawk") then
+                    local root = char:FindFirstChild("HumanoidRootPart")
+                    if root then
+                        for _, v in ipairs(Players:GetPlayers()) do
+                            local tc = v ~= player and v.Character
+                            local tr = tc and tc:FindFirstChild("HumanoidRootPart")
+                            local hum = tc and tc:FindFirstChildOfClass("Humanoid")
+                            if tr and hum and hum.Health > 0 and not char:GetAttribute("Ragdolled") and not tc:GetAttribute("Ragdolled") and tc:GetAttribute("Vulnerable") and not tc:FindFirstChild("ForceField") and (root.Position - tr.Position).Magnitude <= tomahawkRange then
+                                pcall(function()
+                                    local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+                                    local throwRemote = remotes and remotes:FindFirstChild("Throw")
+                                    if throwRemote then throwRemote:FireServer(tr.Position) end
+                                end)
+                            end
+                        end
+                    end
+                end
+                task.wait()
+            end
+        end)
+        notify("Tomahawk Aura", "Enabled")
+    end
+})
+CombatTab:Slider({
+    Flag = "tomahawk_range", -- config saving
+    Title = "Tomahawk Range",
+    Value = {Min=5, Max=20, Default=20},
+    Step = 1,
+    Callback = function(v) tomahawkRange = v notify("Tomahawk Aura", "Range: " .. v) end
+})
+end -- COMBAT TAB
+
+-- ============ EXPERIMENTAL TAB ============
+do -- EXPERIMENTAL TAB
+
+-- ---- Crate helpers ----
+local function getCrateParts()
+    local shipments = workspace:FindFirstChild("Shipments")
+    local cratesRoot = shipments and shipments:FindFirstChild("Crates")
+    local out = {}
+    if not cratesRoot then return out end
+    for _, obj in ipairs(cratesRoot:GetChildren()) do
+        if obj.Name == "Crate" then
+            local part = nil
+            if obj:IsA("BasePart") then
+                part = obj
+            elseif obj:IsA("Model") then
+                part = obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
+            else
+                part = obj:FindFirstChildWhichIsA("BasePart", true)
+            end
+            if part and part.Parent then table.insert(out, part) end
+        end
+    end
+    return out
+end
+
+local function slapCrate(part)
+    local remote = getSlapRemote()
+    if remote and part and part.Parent then
+        pcall(function() remote:FireServer(part) end)
+    end
+end
+
+-- ---- Collect Crates ----
+local collectCratesBusy = false
+ExperimentalTab:Button({
+    Title = "Collect Crates",
+    Callback = function()
+        if collectCratesBusy then
+            notify("Collect Crates", "Already collecting", true)
+            return
+        end
+        collectCratesBusy = true
+        task.spawn(function()
+            local crates = getCrateParts()
+            local n = 0
+            for _, part in ipairs(crates) do
+                slapCrate(part)
+                n += 1
+                task.wait(0.12)
+            end
+            collectCratesBusy = false
+            notify("Collect Crates", "Slapped " .. n .. " crates", n == 0)
+        end)
+    end
+})
+
+-- ---- Auto Collect Crates ----
+local autoCrateEnabled = false
+local autoCrateThread = nil
+ExperimentalTab:Toggle({
+    Flag = "auto_collect_crates", -- config saving
+    Title = "Auto Collect Crates",
+    Desc = "Fast-slap nearby crates around you",
+    Value = false,
+    Callback = function(state)
+        autoCrateEnabled = state
+        if autoCrateThread then task.cancel(autoCrateThread) autoCrateThread = nil end
+        if not state then notify("Auto Collect Crates", "Disabled") return end
+        autoCrateThread = task.spawn(function()
+            while autoCrateEnabled do
+                local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+                if root then
+                    for _, part in ipairs(getCrateParts()) do
+                        if not autoCrateEnabled then break end
+                        if (root.Position - part.Position).Magnitude <= 25 then slapCrate(part) end
+                    end
+                end
+                task.wait(0.08)
+            end
+        end)
+        notify("Auto Collect Crates", "Enabled")
+    end
+})
+
+-- ---- Crate Aura ----
+local crateAuraEnabled = false
+local crateAuraThread = nil
+ExperimentalTab:Toggle({
+    Flag = "crate_aura", -- config saving
+    Title = "Crate Aura",
+    Desc = "Slaps every spawned crate very fast",
+    Value = false,
+    Callback = function(state)
+        crateAuraEnabled = state
+        if crateAuraThread then task.cancel(crateAuraThread) crateAuraThread = nil end
+        if not state then notify("Crate Aura", "Disabled") return end
+        crateAuraThread = task.spawn(function()
+            while crateAuraEnabled do
+                for _, part in ipairs(getCrateParts()) do slapCrate(part) end
+                task.wait(0.04)
+            end
+        end)
+        notify("Crate Aura", "Enabled")
+    end
+})
+
+-- ---- Early Auto Collect ----
+local earlyCollectEnabled = false
+local earlyCollectThread = nil
+ExperimentalTab:Toggle({
+    Flag = "early_auto_collect", -- config saving
+    Title = "Early Auto Collect",
+    Desc = "Presses F rapidly to grab items as soon as they spawn",
+    Value = false,
+    Callback = function(state)
+        earlyCollectEnabled = state
+        if earlyCollectThread then task.cancel(earlyCollectThread) earlyCollectThread = nil end
+        if not state then notify("Early Auto Collect", "Disabled") return end
+        earlyCollectThread = task.spawn(function()
+            while earlyCollectEnabled do
+                pcall(function()
+                    VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.F, false, game)
+                    task.wait(0.05)
+                    VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.F, false, game)
+                end)
+                task.wait(0.25)
+            end
+        end)
+        notify("Early Auto Collect", "Enabled")
+    end
+})
+
+ExperimentalTab:Divider()
+
+-- ---- Ball fling toggles (constantly teleport + slam) ----
+local function resolveFlingPart(obj)
+    if not obj then return nil end
+    if obj:IsA("BasePart") then return obj end
+    if obj:IsA("Model") then
+        local p = obj:FindFirstChild("PhysicsPart")
+        if p and p:IsA("BasePart") then return p end
+        local best, bestVol = nil, 0
+        for _, d in ipairs(obj:GetDescendants()) do
+            if d:IsA("BasePart") then
+                local v = d.Size.X * d.Size.Y * d.Size.Z
+                if v > bestVol then bestVol = v best = d end
+            end
+        end
+        return best
+    end
+    return obj:FindFirstChildWhichIsA("BasePart", true)
+end
+
+local function flingBallTick(obj)
+    local part = resolveFlingPart(obj)
+    if not part or not part.Parent then return false end
+    local char = player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local dir = Vector3.new(math.random() * 2 - 1, 1.4 + math.random(), math.random() * 2 - 1).Unit
+    pcall(function()
+        part.Anchored = false
+        if hum then hum.PlatformStand = true end
+        if root then
+            root.CFrame = CFrame.new(part.Position + Vector3.new(0, part.Size.Y / 2 + 1, 0))
+            root.AssemblyLinearVelocity = Vector3.new(dir.X * 800, -1000, dir.Z * 800)
+            root.AssemblyAngularVelocity = Vector3.new(math.random(-250, 250), math.random(-250, 250), math.random(-250, 250))
+        end
+        part.AssemblyLinearVelocity = dir * (900 + math.random() * 500)
+        part.AssemblyAngularVelocity = Vector3.new(math.random(-300, 300), math.random(-300, 300), math.random(-300, 300))
+    end)
+    return true
+end
+
+local function restoreAfterFling(root, hum, oldCF, oldPlatform)
+    pcall(function()
+        if root and oldCF then
+            root.CFrame = oldCF
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.AssemblyAngularVelocity = Vector3.zero
+        end
+        if hum then hum.PlatformStand = oldPlatform end
+    end)
+end
+
+local lobbyBallEnabled = false
+local lobbyBallThread = nil
+ExperimentalTab:Toggle({
+    Flag = "fling_lobby_ball", -- config saving
+    Title = "Fling Lobby Ball",
+    Desc = "Constantly teleports to the ball and slams it",
+    Value = false,
+    Callback = function(state)
+        lobbyBallEnabled = state
+        if not state then notify("Fling Lobby Ball", "Disabled") return end
+        if lobbyBallThread then return end
+        local char = player.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local oldCF = root and root.CFrame
+        local oldPlatform = hum and hum.PlatformStand
+        lobbyBallThread = task.spawn(function()
+            while lobbyBallEnabled do
+                local lobby = workspace:FindFirstChild("Lobby")
+                local ball = lobby and lobby:FindFirstChild("LobbyBall", true)
+                if not ball and lobby then
+                    for _, d in ipairs(lobby:GetDescendants()) do
+                        if d:IsA("BasePart") and string.find(string.lower(d.Name), "ball") then ball = d break end
+                    end
+                end
+                flingBallTick(ball)
+                task.wait(0.35)
+            end
+            restoreAfterFling(root, hum, oldCF, oldPlatform)
+            lobbyBallThread = nil
+        end)
+        notify("Fling Lobby Ball", "Enabled")
+    end
+})
+
+local ornamentBallEnabled = false
+local ornamentBallThread = nil
+ExperimentalTab:Toggle({
+    Flag = "fling_ornament_ball", -- config saving
+    Title = "Fling Christmas Ornament Ball",
+    Desc = "Constantly teleports to the ornament ball and slams it",
+    Value = false,
+    Callback = function(state)
+        ornamentBallEnabled = state
+        if not state then notify("Fling Christmas Ornament Ball", "Disabled") return end
+        if ornamentBallThread then return end
+        local char = player.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local oldCF = root and root.CFrame
+        local oldPlatform = hum and hum.PlatformStand
+        ornamentBallThread = task.spawn(function()
+            while ornamentBallEnabled do
+                local lobby = workspace:FindFirstChild("Lobby")
+                local ornament = lobby and lobby:FindFirstChild("OrnamentBall", true)
+                flingBallTick(ornament and ornament:FindFirstChild("PhysicsPart") or ornament)
+                task.wait(0.35)
+            end
+            restoreAfterFling(root, hum, oldCF, oldPlatform)
+            ornamentBallThread = nil
+        end)
+        notify("Fling Christmas Ornament Ball", "Enabled")
+    end
+})
+
+ExperimentalTab:Button({
+    Title = "Fling Yourself (For fun)",
+    Callback = function()
+        task.spawn(function()
+            local char = player.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if not root then
+                notify("Fling Yourself", "Character not found", true)
+                return
+            end
+            local oldPlatform = hum and hum.PlatformStand
+            local dir = Vector3.new(math.random() * 2 - 1, 1.2 + math.random() * 0.8, math.random() * 2 - 1).Unit
+            pcall(function()
+                if hum then
+                    hum.PlatformStand = true
+                    hum:ChangeState(Enum.HumanoidStateType.Freefall)
+                end
+            end)
+            for i = 1, 16 do
+                if not root.Parent then break end
+                pcall(function()
+                    root.AssemblyLinearVelocity = dir * (500 + i * 70)
+                    root.AssemblyAngularVelocity = Vector3.new(math.random(-220, 220), math.random(-220, 220), math.random(-220, 220))
+                end)
+                task.wait(0.07)
+            end
+            if hum then hum.PlatformStand = oldPlatform end
+            notify("Fling Yourself", "Launched!")
+        end)
+    end
+})
+end -- EXPERIMENTAL TAB
+
+-- ============ SAFETY TAB ============
+do -- SAFETY TAB
+local Lighting = game:GetService("Lighting")
+
+-- ---- Anti Lava ----
+local antiLavaEnabled = false
+local function removeLavaPart(obj)
+    if antiLavaEnabled and obj:IsA("BasePart") and string.lower(obj.Name) == "lava" then
+        pcall(function() obj:Destroy() end)
+    end
+end
+local antiLavaConnection = nil
+SafetyTab:Toggle({Flag = "anti_lava", Title = "Anti Lava", Desc = "Removes lava parts as they appear", Value = false, Callback = function(state)
+    antiLavaEnabled = state == true
+    if antiLavaConnection then antiLavaConnection:Disconnect() antiLavaConnection = nil end
+    if antiLavaEnabled then
+        for _, obj in ipairs(workspace:GetDescendants()) do removeLavaPart(obj) end
+        antiLavaConnection = workspace.DescendantAdded:Connect(function(obj) task.defer(removeLavaPart, obj) end)
+    end
+    notify("Anti Lava", antiLavaEnabled and "Enabled" or "Disabled")
+end})
+
+-- ---- Anti VoteKick ----
+-- Watches for vote-kick chat/UI and selects an explicit decline option when present.
+local antiVoteKickEnabled = false
+local antiVoteKickConnections = {}
+local voteKeywords = {"votekick", "vote kick", "vote-kick", "kick vote", "votekicking", "votekicked"}
+local function looksLikeVoteKick(message)
+    local msg = string.lower(tostring(message or ""))
+    for _, keyword in ipairs(voteKeywords) do
+        if string.find(msg, keyword, 1, true) then return true end
+    end
+    return false
+end
+local function isVoteKickContainer(object)
+    local current = object and object.Parent
+    for _ = 1, 5 do
+        if not current then break end
+        local name = string.lower(tostring(current.Name))
+        if string.find(name, "vote", 1, true) or string.find(name, "kick", 1, true) then return true end
+        current = current.Parent
+    end
+    return false
+end
+local function declineVoteKick()
+    if not antiVoteKickEnabled then return end
+    local gui = player:FindFirstChildOfClass("PlayerGui")
+    if not gui then return end
+    for _, obj in ipairs(gui:GetDescendants()) do
+        if obj:IsA("GuiButton") and obj.Visible and isVoteKickContainer(obj) then
+            local buttonText = obj:IsA("TextButton") and tostring(obj.Text or "") or ""
+            local label = string.lower(buttonText .. " " .. tostring(obj.Name))
+            local isDecline = label == "no" or label == "nope" or label == "decline"
+                or label == "against" or string.find(label, "vote no", 1, true)
+                or string.find(label, "decline", 1, true) or string.find(label, "against", 1, true)
+            if isDecline then
+                pcall(function() obj:Activate() end)
+                return
+            end
+        end
+    end
+end
+local function watchVoteKickChat(target)
+    if target == player then return end
+    table.insert(antiVoteKickConnections, target.Chatted:Connect(function(message)
+        if antiVoteKickEnabled and looksLikeVoteKick(message) then
+            task.delay(0.15, declineVoteKick)
+        end
+    end))
+end
+SafetyTab:Toggle({Flag = "anti_votekick", Title = "Anti-VoteKick", Desc = "Detects vote-kick chat/prompts and selects No/Decline when available", Value = false, Callback = function(state)
+    antiVoteKickEnabled = state == true
+    for _, connection in ipairs(antiVoteKickConnections) do pcall(function() connection:Disconnect() end) end
+    table.clear(antiVoteKickConnections)
+    if antiVoteKickEnabled then
+        for _, target in ipairs(Players:GetPlayers()) do watchVoteKickChat(target) end
+        table.insert(antiVoteKickConnections, Players.PlayerAdded:Connect(watchVoteKickChat))
+        local gui = player:FindFirstChildOfClass("PlayerGui")
+        if gui then
+            table.insert(antiVoteKickConnections, gui.DescendantAdded:Connect(function(obj)
+                if obj:IsA("GuiButton") then task.defer(declineVoteKick) end
+            end))
+        end
+        task.defer(declineVoteKick)
+    end
+    notify("Anti-VoteKick", antiVoteKickEnabled and "Enabled" or "Disabled")
+end})
+
+-- ---- Anti Acid (toggle) ----
+local antiAcidEnabled = false
+local antiAcidConn = nil
+local function isGreenAcidPart(obj)
+    if not obj or not obj:IsA("BasePart") then return false end
+    local light = obj:FindFirstChild("SurfaceLight")
+    if not light or not light:IsA("SurfaceLight") then return false end
+    local c = light.Color
+    return math.floor(c.R * 255) == 0 and math.floor(c.G * 255) == 255 and math.floor(c.B * 255) == 0
+end
+local function clearAcidPart(obj)
+    if antiAcidEnabled and isGreenAcidPart(obj) then
+        pcall(function() obj:Destroy() end)
+    end
+end
+SafetyTab:Toggle({
+    Flag = "anti_acid", -- config saving
+    Title = "Anti Acid",
+    Desc = "Removes green acid surfaces as they appear",
+    Value = false,
+    Callback = function(state)
+        antiAcidEnabled = state
+        if antiAcidConn then antiAcidConn:Disconnect() antiAcidConn = nil end
+        if not state then notify("Anti Acid", "Disabled") return end
+        local removed = 0
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if isGreenAcidPart(obj) then
+                pcall(function() obj:Destroy() removed += 1 end)
+            end
+        end
+        antiAcidConn = workspace.DescendantAdded:Connect(function(obj)
+            task.defer(clearAcidPart, obj)
+        end)
+        notify("Anti Acid", "Enabled - removed " .. removed .. " parts")
+    end
+})
+
+-- ---- Anti Ice ----
+local antiIceEnabled = false
+local antiIceThread = nil
+SafetyTab:Toggle({
+    Flag = "anti_ice", -- config saving
+    Title = "Anti Ice",
+    Value = false,
+    Callback = function(state)
+        antiIceEnabled = state
+        if antiIceThread then task.cancel(antiIceThread) antiIceThread = nil end
+        if not state then notify("Anti Ice", "Disabled") return end
+        antiIceThread = task.spawn(function()
+            while antiIceEnabled do
+                local char = player.Character
+                if char then
+                    local ice = char:FindFirstChild("Icecube") or char:FindFirstChild("IceCube")
+                    if ice then
+                        pcall(function()
+                            ice:Destroy()
+                            local h = char:FindFirstChildOfClass("Humanoid")
+                            if h then h.PlatformStand = false h.AutoRotate = true end
+                        end)
+                    end
+                end
+                task.wait(0.15)
+            end
+        end)
+        notify("Anti Ice", "Enabled")
+    end
+})
+
+-- ---- Anti Staff / Anti Record ----
+local function setAntiChat(state, keywords, label, connRef)
+    for _, c in ipairs(connRef) do pcall(function() c:Disconnect() end) end
+    table.clear(connRef)
+    if not state then notify(label, "Disabled") return end
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player then
+            table.insert(connRef, p.Chatted:Connect(function(msg)
+                local lower = string.lower(msg)
+                for _, kw in ipairs(keywords) do
+                    if string.find(lower, kw, 1, true) then
+                        player:Kick(label .. ": detected '" .. kw .. "' from " .. p.Name)
+                        return
+                    end
+                end
+            end))
+        end
+    end
+    notify(label, "Enabled")
+end
+
+local staffKeywords = {
+    "staff", "admin", "mod", "moderator", "report", "reported", "ticket", "discord",
+    "over", "overseer", "developer", "owner", "boba", "vfx", "builder"
+}
+local recordKeywords = {
+    "record", "recording", "rec", "clip", "proof", "evidence", "caught", "exposed",
+    "screen record", "screenrec", "screenshot", "screen shot", "ss", "video", "vid",
+    "obs", "shadowplay", "geforce", "nvidia", "stream", "streaming", "live"
+}
+local staffConns = {}
+local recordConns = {}
+SafetyTab:Toggle({
+    Flag = "anti_staff", -- config saving
+    Title = "Anti Staff",
+    Value = false,
+    Callback = function(state) setAntiChat(state, staffKeywords, "Anti Staff", staffConns) end
+})
+SafetyTab:Toggle({
+    Flag = "anti_record", -- config saving
+    Title = "Anti Record",
+    Value = false,
+    Callback = function(state) setAntiChat(state, recordKeywords, "Anti Record", recordConns) end
+})
+
+-- ---- Hide under map ----
+local underMapPlatform = nil
+local hideUnderMapEnabled = false
+local hideUnderMapThread = nil
+local function clearUnderMapPlatform()
+    if underMapPlatform and underMapPlatform.Parent then
+        underMapPlatform.CanCollide = false
+        underMapPlatform.CanTouch = false
+        underMapPlatform.CanQuery = false
+    end
+    underMapPlatform = nil
+end
+local function ensureUnderMapPlatform()
+    if underMapPlatform and underMapPlatform.Parent then return underMapPlatform end
+    local p = Instance.new("Part")
+    p.Name = "Part"
+    p.Size = Vector3.new(12000, 0.2, 12000)
+    p.Position = Vector3.new(0, -35, 0)
+    p.Anchored = true
+    p.CanCollide = false
+    p.CanTouch = false
+    p.CanQuery = false
+    p.Transparency = 1
+    p.Parent = workspace
+    underMapPlatform = p
+    return p
+end
+SafetyTab:Toggle({
+    Flag = "hide_under_map", -- config saving
+    Title = "Hide under map",
+    Value = false,
+    Callback = function(state)
+        hideUnderMapEnabled = state
+        if hideUnderMapThread then task.cancel(hideUnderMapThread) hideUnderMapThread = nil end
+        if state then
+            ensureUnderMapPlatform()
+            hideUnderMapThread = task.spawn(function()
+                while hideUnderMapEnabled do
+                    local char = player.Character
+                    local root = char and char:FindFirstChild("HumanoidRootPart")
+                    if root then
+                        root.CFrame = CFrame.new(root.Position.X, -31, root.Position.Z)
+                        root.AssemblyLinearVelocity = Vector3.zero
+                        root.AssemblyAngularVelocity = Vector3.zero
+                        local h = char:FindFirstChildOfClass("Humanoid")
+                        if h then h.PlatformStand = true end
+                    end
+                    task.wait(0.1)
+                end
+            end)
+            notify("Hide under map", "Enabled")
+        else
+            local char = player.Character
+            local h = char and char:FindFirstChildOfClass("Humanoid")
+            if h then h.PlatformStand = false end
+            clearUnderMapPlatform()
+            notify("Hide under map", "Disabled")
+        end
+    end
+})
+
+-- ---- Anti-Ragdoll / Anti-Slap ----
+local antiRagdollEnabled = false
+local antiRagdollThread = nil
+SafetyTab:Toggle({
+    Flag = "anti_ragdoll", -- config saving
+    Title = "Anti-Ragdoll / Anti-Slap",
+    Value = false,
+    Callback = function(state)
+        antiRagdollEnabled = state
+        if antiRagdollThread then task.cancel(antiRagdollThread) antiRagdollThread = nil end
+        if not state then notify("Anti-Ragdoll", "Disabled") return end
+        antiRagdollThread = task.spawn(function()
+            while antiRagdollEnabled do
+                local char = player.Character
+                local root = char and char:FindFirstChild("HumanoidRootPart")
+                local h = char and char:FindFirstChildOfClass("Humanoid")
+                if root and h and h.Health > 0 and char:GetAttribute("Ragdolled") then
+                    pcall(function()
+                        root.Massless = true
+                        root.AssemblyAngularVelocity = Vector3.zero
+                        root.AssemblyLinearVelocity = Vector3.zero
+                        h.PlatformStand = false
+                    end)
+                    task.wait(0.5)
+                    pcall(function() root.Massless = false end)
+                end
+                task.wait(0.15)
+            end
+        end)
+        notify("Anti-Ragdoll", "Enabled")
+    end
+})
+
+-- ---- Anti Cube Of Death ----
+local antiCubeEnabled = false
+local antiCubeThread = nil
+SafetyTab:Toggle({
+    Flag = "anti_cube_of_death", -- config saving
+    Title = "Anti Cube Of Death",
+    Value = false,
+    Callback = function(state)
+        antiCubeEnabled = state
+        if antiCubeThread then task.cancel(antiCubeThread) antiCubeThread = nil end
+        if not state then notify("Anti Cube Of Death", "Disabled") return end
+        antiCubeThread = task.spawn(function()
+            local rubble = nil
+            local lastFind = 0
+            while antiCubeEnabled do
+                local now = os.clock()
+                if not rubble or not rubble.Parent then
+                    if now - lastFind >= 1 then
+                        lastFind = now
+                        rubble = workspace:FindFirstChild("Rubbled Remains")
+                    end
+                end
+                if rubble and rubble.Parent then
+                    for _, obj in ipairs(rubble:GetChildren()) do
+                        if obj.Name == "Cube of Death" or obj.Name == "Death" or obj.Name == "■" then
+                            pcall(function() obj:Destroy() end)
+                        end
+                    end
+                end
+                task.wait(0.5)
+            end
+        end)
+        notify("Anti Cube Of Death", "Enabled")
+    end
+})
+
+-- ---- Anti Zone Blur ----
+local function removeZoneEffects()
+    local blur = Lighting:FindFirstChild("ZoneBlur")
+    local color = Lighting:FindFirstChild("ZoneColorCorrection")
+    if blur then blur.Enabled = false end
+    if color then color.Enabled = false end
+end
+local antiZoneBlurEnabled = false
+local zoneBlurConn = nil
+SafetyTab:Toggle({
+    Flag = "anti_zone_blur", -- config saving
+    Title = "Anti Zone Blur",
+    Value = false,
+    Callback = function(state)
+        antiZoneBlurEnabled = state
+        if zoneBlurConn then zoneBlurConn:Disconnect() zoneBlurConn = nil end
+        if not state then notify("Anti Zone Blur", "Disabled") return end
+        removeZoneEffects()
+        zoneBlurConn = Lighting.ChildAdded:Connect(function(zone)
+            if antiZoneBlurEnabled and (zone.Name == "ZoneBlur" or zone.Name == "ZoneColorCorrection") then
+                task.defer(removeZoneEffects)
+            end
+        end)
+        notify("Anti Zone Blur", "Enabled")
+    end
+})
+
+-- ---- Zone center push ----
+local centerPushForce = 1
+local centerPushEnabled = false
+local centerPushThread = nil
+SafetyTab:Slider({
+    Flag = "center_push_force", -- config saving
+    Title = "Center Push Force",
+    Desc = "Strength of the safety push",
+    Value = {Min = 1, Max = 100, Default = 1},
+    Step = 1,
+    Callback = function(v) centerPushForce = v notify("Center Push Force", "Set to " .. v) end
+})
+SafetyTab:Toggle({
+    Flag = "zone_center_push", -- config saving
+    Title = "Zone center push",
+    Desc = "Pushes you back into safety while in the storm",
+    Value = false,
+    Callback = function(state)
+        centerPushEnabled = state
+        if centerPushThread then task.cancel(centerPushThread) centerPushThread = nil end
+        if not state then notify("Zone center push", "Disabled") return end
+        centerPushThread = task.spawn(function()
+            local zone = nil
+            local lastFind = 0
+            while centerPushEnabled do
+                local now = os.clock()
+                if not zone or not zone.Parent then
+                    if now - lastFind >= 1 then
+                        lastFind = now
+                        zone = workspace:FindFirstChild("Zone1", true)
+                    end
+                end
+                local char = player.Character
+                local root = char and char:FindFirstChild("HumanoidRootPart")
+                if zone and zone.Parent and root and char:GetAttribute("inZone") == true then
+                    local offset = zone.Position - root.Position
+                    local dir = Vector3.new(offset.X, 0, offset.Z)
+                    if dir.Magnitude > 0.1 then
+                        local speed = math.min(centerPushForce * 0.5, 70)
+                        local vel = root.AssemblyLinearVelocity
+                        root.AssemblyLinearVelocity = Vector3.new(dir.Unit.X * speed, vel.Y, dir.Unit.Z * speed)
+                    end
+                end
+                task.wait(0.15)
+            end
+        end)
+        notify("Zone center push", "Enabled")
+    end
+})
+end -- SAFETY TAB
+
+-- ============ SETTINGS TAB ============
+do -- SETTINGS TAB
+local TeleportPrefs = {
+    MaxStrikes = 4,
+    Debounce = 0.5,
+    PostFLock = 0.2,
+    Cooldown = 1,
+    DefaultMaxStrikes = 4,
+    DefaultDebounce = 0.5,
+    DefaultPostFLock = 0.2,
+    DefaultCooldown = 1
+}
+
+local function setCustomSetting(key, value)
+    if key == "CustomStrikes" then
+        local num = tonumber(value)
+        if num and num > 0 then
+            TeleportPrefs.MaxStrikes = math.floor(num)
+            notify("Settings", "Custom strikes set to " .. TeleportPrefs.MaxStrikes)
+            return true
+        end
+    elseif key == "CustomTPDebounce" then
+        local num = tonumber(value)
+        if num and num > 0 then
+            TeleportPrefs.Debounce = num
+            notify("Settings", "Custom TP Debounce set to " .. num)
+            return true
+        end
+    elseif key == "CustomFLock" then
+        local num = tonumber(value)
+        if num and num >= 0 then
+            TeleportPrefs.PostFLock = num
+            notify("Settings", "Custom F Lock set to " .. num)
+            return true
+        end
+    end
+    return false
+end
+
+local SettingsStuff = SettingsTab:Section({ Title = "Settings Stuff", Opened = true })
+local configUI = {}
+
+SettingsStuff:Button({
+    Title = "Reset to default settings?",
+    Callback = function()
+        TeleportPrefs.MaxStrikes = TeleportPrefs.DefaultMaxStrikes
+        TeleportPrefs.Debounce = TeleportPrefs.DefaultDebounce
+        TeleportPrefs.PostFLock = TeleportPrefs.DefaultPostFLock
+        TeleportPrefs.Cooldown = TeleportPrefs.DefaultCooldown
+        notify("Settings", "Custom teleport settings reset to defaults.")
+    end
+})
+
+configUI.strikesInput = SettingsStuff:Input({
+    Flag = "custom_strikes", -- config saving
+    Title = "Custom strikes",
+    Desc = "Max teleport strikes before cooldown",
+    Value = tostring(TeleportPrefs.DefaultMaxStrikes),
+    Placeholder = "4",
+    TextDisappear = true,
+    Callback = function(value)
+        if not setCustomSetting("CustomStrikes", value) then
+            notify("Settings", "Custom strikes needs a number.", true)
+        end
+    end
+})
+
+configUI.debounceInput = SettingsStuff:Input({
+    Flag = "custom_tp_debounce", -- config saving
+    Title = "Custom TP Debounce",
+    Desc = "Teleport debounce in seconds",
+    Value = tostring(TeleportPrefs.DefaultDebounce),
+    Placeholder = "0.5",
+    TextDisappear = true,
+    Callback = function(value)
+        if not setCustomSetting("CustomTPDebounce", value) then
+            notify("Settings", "Custom TP Debounce needs a number.", true)
+        end
+    end
+})
+
+configUI.fLockInput = SettingsStuff:Input({
+    Flag = "custom_f_lock", -- config saving
+    Title = "Custom F Lock",
+    Desc = "Post-F lock duration in seconds",
+    Value = tostring(TeleportPrefs.DefaultPostFLock),
+    Placeholder = "0.2",
+    TextDisappear = true,
+    Callback = function(value)
+        if not setCustomSetting("CustomFLock", value) then
+            notify("Settings", "Custom F Lock needs a number.", true)
+        end
+    end
+})
+
+local SRGlovesList = {
+    "Vigorous", "Aerialist", "Tank", "Pow", "Faculty", "Revenge",
+    "Juggernaut", "Void", "Aquarius", "Mimic", "Thundercaller",
+    "Missile-Launcher", "Glacier", "KABOOM", "Witch", "Vampire", "Cannoneer"
+}
+
+configUI.gloveInput = SettingsStuff:Input({
+    Title = "Equip Glove",
+    Desc = "Type a glove name or its number (1-17)",
+    Value = "",
+    Placeholder = "Vigorous or 1",
+    TextDisappear = true,
+    Callback = function(value)
+        local gloveIndex = tonumber(value)
+        local gloveToEquip = nil
+        if gloveIndex then
+            gloveToEquip = SRGlovesList[gloveIndex]
+        else
+            for _, gloveName in ipairs(SRGlovesList) do
+                if string.lower(gloveName) == string.lower(value) then
+                    gloveToEquip = gloveName
+                    break
+                end
+            end
+        end
+        if gloveToEquip then
+            pcall(function()
+                ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("EquipGlove", 5):InvokeServer(gloveToEquip)
+            end)
+            notify("Glove", "Equipped: " .. gloveToEquip)
+        else
+            notify("Error", "Invalid glove name", true)
+        end
+    end
+})
+
+SettingsStuff:Button({
+    Title = "Rejoin Slap Royale Matchmaking",
+    Desc = "Teleports you to a Slap Royale matchmaking server",
+    Callback = function()
+        pcall(function()
+            game:GetService("TeleportService"):Teleport(9426795465)
+        end)
+    end
+})
+
+SettingsStuff:Button({
+    Title = "Reset Player",
+    Callback = function()
+        local character = player.Character
+        local h = character and character:FindFirstChildOfClass("Humanoid")
+        if h then h.Health = 0 end
+    end
+})
+
+configUI.disableNotifToggle = SettingsStuff:Toggle({
+    Flag = "disable_notifications", -- config saving
+    Title = "Disable Notifications",
+    Desc = "Turn WindUI notifications off/on",
+    Value = false,
+    Callback = function(state)
+        notificationsEnabled = not state
+        if notificationsEnabled then notify("Notifications", "Enabled") end
+    end
+})
+
+local SettingsDestroySection = SettingsTab:Section({ Title = "Destroy Script" })
+SettingsDestroySection:Button({
+    Title = "Destroy Gui",
+    Callback = function()
+        pcall(function() Window:Destroy() end)
+    end
+})
+
+-- ===== THEMES =====
+local ThemeSection = SettingsTab:Section({ Title = "Themes", Opened = true })
+
+WindUI:AddTheme({
+    Name = "Slap Royale",
+    Accent = Color3.fromHex("#84CC16"),
+    Background = Color3.fromHex("#1A2410"),
+    Outline = Color3.fromHex("#84CC16"),
+    Text = Color3.fromHex("#F5F8FC"),
+    Placeholder = Color3.fromHex("#A3B18A"),
+    Button = Color3.fromHex("#3F6212"),
+    Icon = Color3.fromHex("#BEF264")
+})
+WindUI:AddTheme({
+    Name = "AWE",
+    Accent = Color3.fromHex("#3B82F6"),
+    Background = Color3.fromHex("#0F172A"),
+    Outline = Color3.fromHex("#60A5FA"),
+    Text = Color3.fromHex("#FFFFFF"),
+    Placeholder = Color3.fromHex("#94A3B8"),
+    Button = Color3.fromHex("#1E3A8A"),
+    Icon = Color3.fromHex("#BFDBFE")
+})
+WindUI:AddTheme({
+    Name = "Anime",
+    Accent = Color3.fromHex("#C026D3"),
+    Background = Color3.fromHex("#1B1033"),
+    Outline = Color3.fromHex("#E879F9"),
+    Text = Color3.fromHex("#FDF4FF"),
+    Placeholder = Color3.fromHex("#C4B5FD"),
+    Button = Color3.fromHex("#86198F"),
+    Icon = Color3.fromHex("#F5D0FE")
+})
+WindUI:AddTheme({
+    Name = "Skull",
+    Accent = Color3.fromHex("#A3E635"),
+    Background = Color3.fromHex("#111111"),
+    Outline = Color3.fromHex("#A3E635"),
+    Text = Color3.fromHex("#FFFFFF"),
+    Placeholder = Color3.fromHex("#9CA3AF"),
+    Button = Color3.fromHex("#365314"),
+    Icon = Color3.fromHex("#D9F99D")
+})
+WindUI:AddTheme({
+    Name = "Scrept",
+    Accent = Color3.fromHex("#F43F5E"),
+    Background = Color3.fromHex("#18181B"),
+    Outline = Color3.fromHex("#FB7185"),
+    Text = Color3.fromHex("#FAFAFA"),
+    Placeholder = Color3.fromHex("#A1A1AA"),
+    Button = Color3.fromHex("#881337"),
+    Icon = Color3.fromHex("#FECDD3")
+})
+WindUI:AddTheme({
+    Name = "Rats",
+    Accent = Color3.fromHex("#D97706"),
+    Background = Color3.fromHex("#1C1917"),
+    Outline = Color3.fromHex("#F59E0B"),
+    Text = Color3.fromHex("#FFFBEB"),
+    Placeholder = Color3.fromHex("#D6D3D1"),
+    Button = Color3.fromHex("#78350F"),
+    Icon = Color3.fromHex("#FDE68A")
+})
+WindUI:AddTheme({
+    Name = "Cannon",
+    Accent = Color3.fromHex("#64748B"),
+    Background = Color3.fromHex("#0F172A"),
+    Outline = Color3.fromHex("#94A3B8"),
+    Text = Color3.fromHex("#F8FAFC"),
+    Placeholder = Color3.fromHex("#CBD5E1"),
+    Button = Color3.fromHex("#334155"),
+    Icon = Color3.fromHex("#E2E8F0")
+})
+WindUI:AddTheme({
+    Name = "Wanted",
+    Accent = Color3.fromHex("#B45309"),
+    Background = Color3.fromHex("#1C1408"),
+    Outline = Color3.fromHex("#D97706"),
+    Text = Color3.fromHex("#FEF3C7"),
+    Placeholder = Color3.fromHex("#D6C5A0"),
+    Button = Color3.fromHex("#78350F"),
+    Icon = Color3.fromHex("#FDE68A")
+})
+WindUI:AddTheme({
+    Name = "Nexer",
+    Accent = Color3.fromHex("#06B6D4"),
+    Background = Color3.fromHex("#083344"),
+    Outline = Color3.fromHex("#22D3EE"),
+    Text = Color3.fromHex("#ECFEFF"),
+    Placeholder = Color3.fromHex("#A5F3FC"),
+    Button = Color3.fromHex("#155E75"),
+    Icon = Color3.fromHex("#CFFAFE")
+})
+
+WindUI:AddTheme({
+    Name = "Ocean Blue",
+    Accent = Color3.fromHex("#1F4F88"),
+    Background = Color3.fromHex("#163F78"),
+    Outline = Color3.fromHex("#4A75A7"),
+    Text = Color3.fromHex("#F5F8FC"),
+    Placeholder = Color3.fromHex("#B5C7DC"),
+    Button = Color3.fromHex("#315D91"),
+    Icon = Color3.fromHex("#AFCBE8")
+})
+
+configUI.bgSlider = ThemeSection:Slider({
+    Flag = "bg_transparency", -- config saving
+    Title = "Background Image Transparency",
+    Desc = "0.01 = solid image, 1 = fully transparent",
+    Value = {Min = 0.01, Max = 1, Default = bgTransparency},
+    Step = 0.01,
+    Callback = function(value)
+        bgTransparency = value
+        pcall(function() Window:SetBackgroundImageTransparency(value) end)
+        pcall(function()
+            if cachedBgLabel and cachedBgLabel.Parent and cachedBgLabel.Image ~= "" then
+                cachedBgLabel.ImageTransparency = value
+            end
+        end)
+    end
+})
+
+configUI.themeDropdown = ThemeSection:Dropdown({
+    Flag = "ui_theme", -- config saving
+    Title = "UI Theme",
+    Desc = "Change the hub color theme",
+    Values = {
+        "Dark", "Ocean Blue", "Slap Royale", "AWE", "Anime", "Skull",
+        "Scrept", "Rats", "Cannon", "Wanted", "Nexer", "Light"
+    },
+    Value = "Dark",
+    Callback = function(selected)
+        currentTheme = tostring(selected)
+        pcall(function() WindUI:SetTheme(currentTheme) end)
+        notify("Themes", "Theme set to " .. currentTheme)
+    end
+})
+
+-- ===== BACKGROUND IMAGES =====
+local BACKGROUND_IMAGES = {
+    ["None"] = { Id = "", Theme = "Dark" },
+    ["Slap Royale Logo"] = { Id = "rbxassetid://105921997410004", Theme = "Slap Royale" },
+    ["Won Slaps Image"] = { Id = "rbxassetid://109182715706947", Theme = "Slap Royale" },
+    ["Cannon Launcher Poster"] = { Id = "rbxassetid://133917138735048", Theme = "Cannon" },
+    ["In Shock Image"] = { Id = "rbxassetid://109088187687265", Theme = "Scrept" },
+    ["Bob Wanted Image"] = { Id = "rbxassetid://97392021504781", Theme = "Wanted" },
+    ["Invisible Bob"] = { Id = "rbxassetid://126612513823069", Theme = "Nexer" },
+    ["Slap Royale Gamemode Icon"] = { Id = "rbxassetid://122546227125727", Theme = "Slap Royale" },
+    ["BaconScripter Logo"] = { Id = "rbxassetid://136671896803722", Theme = "Scrept" },
+    ["Nexer Logo"] = { Id = "rbxassetid://99689008514491", Theme = "Nexer" },
+    ["AWE Hub Logo"] = { Id = "rbxassetid://120606079918113", Theme = "AWE" },
+    ["Scrept Logo"] = { Id = "rbxassetid://109778764241454", Theme = "Scrept" },
+    ["Rats Logo"] = { Id = "rbxassetid://82397224768406", Theme = "Rats" },
+    ["zainz"] = { Id = "rbxassetid://92129275485252", Theme = "Dark" },
+    ["ScripterHub"] = { Id = "rbxassetid://81846960773339", Theme = "Dark" },
+    ["AstroSX Logo"] = { Id = "rbxassetid://111810761792284", Theme = "Dark" },
+    ["AstroLord Logo"] = { Id = "rbxassetid://77218140616053", Theme = "Ocean Blue" },
+    ["Nexer Being Anime Girl Image"] = { Id = "rbxassetid://127264210908303", Theme = "Anime" },
+    ["GiangPlay Logo"] = { Id = "rbxassetid://124817965445473", Theme = "AWE" },
+    ["St1mlx Logo"] = { Id = "rbxassetid://79334735939684", Theme = "Skull" },
+    ["Tiny Zain Image"] = { Id = "rbxassetid://115586703397685", Theme = "Dark" },
+    ["Nexer's Stuff"] = { Id = "rbxassetid://76879586377023", Theme = "Nexer" },
+    ["Kiet Scripter"] = { Id = "rbxassetid://84766511390521", Theme = "Dark" },
+    ["Astroware"] = { Id = "rbxassetid://81577771690077", Theme = "Ocean Blue" },
+    ["Nexer Server"] = { Id = "rbxassetid://94408637553201", Theme = "Nexer" },
+    ["Astrolord Logo"] = { Id = "rbxassetid://98962980824535", Theme = "Ocean Blue" },
+    ["Nexer being goth girl"] = { Id = "rbxassetid://125466409433923", Theme = "Skull" },
+    ["Nexer they ate them"] = { Id = "rbxassetid://136401684748397", Theme = "Nexer" }
+}
+
+local function applyBackgroundImage(id)
+    local changed = false
+    pcall(function()
+        if cachedBgLabel and cachedBgLabel.Parent then
+            cachedBgLabel.Image = id
+            cachedBgLabel.ImageTransparency = (id == "" or id == nil) and 1 or bgTransparency
+            cachedBgLabel.Visible = true
+            changed = true
+            return
+        end
+        local roots = {}
+        pcall(function()
+            local hidden = gethui and gethui()
+            if hidden then table.insert(roots, hidden) end
+        end)
+        pcall(function() table.insert(roots, game:GetService("CoreGui")) end)
+        pcall(function() table.insert(roots, player:WaitForChild("PlayerGui")) end)
+        local initialId = "rbxassetid://105921997410004"
+        for _, root in ipairs(roots) do
+            for _, d in ipairs(root:GetDescendants()) do
+                if d:IsA("ImageLabel") and d.Image == initialId then
+                    cachedBgLabel = d
+                    d.Image = id
+                    d.ImageTransparency = (id == "" or id == nil) and 1 or bgTransparency
+                    d.Visible = true
+                    changed = true
+                    break
+                end
+            end
+            if changed then break end
+        end
+    end)
+    return changed
+end
+
+-- ===== BACKGROUND ANIMATIONS =====
+local currentBgAnimation = "None"
+local bgAnimConn = nil
+local bgAnimBase = nil
+
+local BG_ANIMATIONS = {
+    "None",
+    "Slow Zoom",
+    "Pan Drift",
+    "Float",
+    "Gentle Rotate",
+    "Bounce",
+    "Random Cycle",
+    "Go Crazy",
+}
+
+local function captureBgBase(label)
+    if label and label.Parent and not bgAnimBase then
+        bgAnimBase = {
+            Size = label.Size,
+            Position = label.Position,
+            AnchorPoint = label.AnchorPoint,
+            Rotation = label.Rotation,
+        }
+    end
+end
+
+local function restoreBgTransform()
+    pcall(function()
+        if cachedBgLabel and cachedBgLabel.Parent and bgAnimBase then
+            cachedBgLabel.Size = bgAnimBase.Size
+            cachedBgLabel.Position = bgAnimBase.Position
+            cachedBgLabel.AnchorPoint = bgAnimBase.AnchorPoint
+            cachedBgLabel.Rotation = bgAnimBase.Rotation
+        end
+    end)
+    bgAnimBase = nil
+end
+
+local function stopBgAnimation()
+    if bgAnimConn then bgAnimConn:Disconnect() bgAnimConn = nil end
+    restoreBgTransform()
+end
+
+local function stepBgAnimation()
+    local label = cachedBgLabel
+    if not label or not label.Parent or not label.Visible or label.Image == "" then return end
+    if not bgAnimBase then captureBgBase(label) end
+    if not bgAnimBase then return end
+    local t = os.clock()
+    local zoom, rot, ox, oy = 1.1, 0, 0, 0
+    local mode = currentBgAnimation
+    if mode == "Random Cycle" then
+        local styles = { "Slow Zoom", "Pan Drift", "Float", "Gentle Rotate", "Bounce" }
+        mode = styles[(math.floor(t / 4) % #styles) + 1]
+    end
+    if mode == "Slow Zoom" then
+        zoom = 1.08 + (math.sin(t * 0.45) * 0.5 + 0.5) * 0.18
+    elseif mode == "Pan Drift" then
+        zoom = 1.16
+        ox = math.sin(t * 0.3) * 18
+        oy = math.cos(t * 0.23) * 10
+    elseif mode == "Float" then
+        zoom = 1.14
+        oy = math.sin(t * 1.2) * 14
+    elseif mode == "Gentle Rotate" then
+        zoom = 1.16
+        rot = math.sin(t * 0.5) * 3
+    elseif mode == "Bounce" then
+        zoom = 1.1 + math.abs(math.sin(t * 3)) * 0.09
+        oy = math.abs(math.sin(t * 3)) * -6
+    elseif mode == "Go Crazy" then
+        zoom = 1.28 + math.sin(t * 13) * 0.14 + math.cos(t * 7.3) * 0.06
+        rot = math.sin(t * 7) * 8 + math.cos(t * 11) * 4
+        ox = math.sin(t * 17) * 16
+        oy = math.cos(t * 15) * 12
+    end
+    pcall(function()
+        local b = bgAnimBase
+        label.Size = UDim2.new(b.Size.X.Scale * zoom, b.Size.X.Offset, b.Size.Y.Scale * zoom, b.Size.Y.Offset)
+        label.Position = UDim2.new(b.Position.X.Scale, b.Position.X.Offset + ox, b.Position.Y.Scale, b.Position.Y.Offset + oy)
+        label.AnchorPoint = b.AnchorPoint
+        label.Rotation = b.Rotation + rot
+    end)
+end
+
+local function setBackgroundAnimation(name)
+    currentBgAnimation = tostring(name or "None")
+    stopBgAnimation()
+    if currentBgAnimation == "None" then return end
+    if cachedBgLabel and cachedBgLabel.Parent then captureBgBase(cachedBgLabel) end
+    bgAnimConn = RunService.RenderStepped:Connect(stepBgAnimation)
+end
+
+configUI.bgDropdown = ThemeSection:Dropdown({
+    Flag = "background_image", -- config saving
+    Title = "Background Image",
+    Desc = "Pick a background image - theme changes to match it",
+    Values = (function()
+        local list = {}
+        for name in pairs(BACKGROUND_IMAGES) do table.insert(list, name) end
+        table.sort(list)
+        return list
+    end)(),
+    Value = "None",
+    Callback = function(selected)
+        local data = BACKGROUND_IMAGES[selected]
+        if not data then return end
+        currentBackground = tostring(selected)
+        currentTheme = data.Theme
+        pcall(function() WindUI:SetTheme(data.Theme) end)
+        local ok = applyBackgroundImage(data.Id)
+        if currentBgAnimation ~= "None" then setBackgroundAnimation(currentBgAnimation) end
+        notify("Background", selected == "None" and "Background removed" or ("Background: " .. selected), not ok)
+    end
+})
+
+configUI.bgAnimDropdown = ThemeSection:Dropdown({
+    Flag = "background_animation", -- config saving
+    Title = "Background Animation",
+    Desc = "Animate the background image (Random Cycle switches style every 4s)",
+    Values = BG_ANIMATIONS,
+    Value = "None",
+    Callback = function(selected)
+        setBackgroundAnimation(tostring(selected))
+        notify("Background Animation", "Set to " .. currentBgAnimation)
+    end
+})
+
+-- ===== CONFIG STUFF =====
+local ConfigStuff = SettingsTab:Section({ Title = "Config Stuff", Opened = true })
+
+local ConfigStatusParagraph = ConfigStuff:Paragraph({
+    Title = "Config Status",
+    Desc = "Loading..."
+})
+
+local CONFIG_DIR = EXEC_DIR .. "/Configs"
+local CONFIG_AUTOLOAD_FILE = EXEC_DIR .. "/ConfigAutoLoad.json"
+local selectedConfigName = "Default"
+local configAutoLoad = false
+local ConfigListDropdown
+
+pcall(function()
+    if isfolder and makefolder and not isfolder(CONFIG_DIR) then makefolder(CONFIG_DIR) end
+    if isfile and isfile(CONFIG_AUTOLOAD_FILE) and readfile then
+        local ok, data = pcall(function() return HttpService:JSONDecode(readfile(CONFIG_AUTOLOAD_FILE)) end)
+        if ok and type(data) == "table" then
+            configAutoLoad = data.Enabled == true
+            selectedConfigName = tostring(data.Name or selectedConfigName)
+        end
+    end
+end)
+
+local function configPath(name)
+    local safe = tostring(name):gsub("[\\/:*?\"<>|]", "_")
+    return CONFIG_DIR .. "/" .. safe .. ".json"
+end
+
+local function shallowCopy(t)
+    local out = {}
+    for k, v in pairs(type(t) == "table" and t or {}) do out[k] = v end
+    return out
+end
+
+local function collectConfigData()
+    return {
+        TeleportPrefs = shallowCopy(TeleportPrefs),
+        PlayerFields = shallowCopy(ESPSettings.PlayerFields),
+        StaffGroupId = ESPSettings.StaffGroupId,
+        StaffMinRank = ESPSettings.StaffMinRank,
+        ShowStaffOnly = ESPSettings.ShowStaffOnly,
+        MaxDistance = ESPSettings.MaxDistance,
+        TextSize = ESPSettings.TextSize,
+        ShowDistance = ESPSettings.ShowDistance,
+        Tracers = ESPSettings.Tracers,
+        HealthBar = ESPSettings.HealthBar,
+        ItemMaxDistance = ESPSettings.ItemMaxDistance,
+        ItemShowDistance = ESPSettings.ItemShowDistance,
+        Theme = currentTheme,
+        Background = currentBackground,
+        BackgroundAnimation = currentBgAnimation,
+        BgTransparency = bgTransparency,
+        Toggles = { InfiniteJump = infiniteJumpEnabled },
+        CustomLineColorHex = (typeof(ESPSettings.CustomLineColor) == "Color3") and ESPSettings.CustomLineColor:ToHex() or nil,
+    }
+end
+
+local function applyConfigData(data)
+    if type(data) ~= "table" then return false end
+    if type(data.TeleportPrefs) == "table" then
+        for k, v in pairs(data.TeleportPrefs) do
+            if TeleportPrefs[k] ~= nil then TeleportPrefs[k] = v end
+        end
+    end
+    if type(data.PlayerFields) == "table" and #data.PlayerFields > 0 then
+        ESPSettings.PlayerFields = shallowCopy(data.PlayerFields)
+    end
+    for _, key in ipairs({
+        "StaffGroupId", "StaffMinRank", "ShowStaffOnly", "MaxDistance", "TextSize",
+        "ShowDistance", "Tracers", "HealthBar", "ItemMaxDistance", "ItemShowDistance"
+    }) do
+        if data[key] ~= nil then ESPSettings[key] = data[key] end
+    end
+    if type(data.BgTransparency) == "number" then
+        bgTransparency = math.clamp(data.BgTransparency, 0.01, 1)
+        pcall(function() Window:SetBackgroundImageTransparency(bgTransparency) end)
+    end
+    if type(data.Theme) == "string" then
+        currentTheme = data.Theme
+        pcall(function() WindUI:SetTheme(currentTheme) end)
+    end
+    if type(data.Background) == "string" then
+        currentBackground = data.Background
+        local bg = BACKGROUND_IMAGES[currentBackground]
+        if bg then applyBackgroundImage(bg.Id) end
+    end
+    -- Refresh the visible controls so loaded values actually show up
+    pcall(function() if configUI.strikesInput then configUI.strikesInput:Set(tostring(TeleportPrefs.MaxStrikes)) end end)
+    pcall(function() if configUI.debounceInput then configUI.debounceInput:Set(tostring(TeleportPrefs.Debounce)) end end)
+    pcall(function() if configUI.fLockInput then configUI.fLockInput:Set(tostring(TeleportPrefs.PostFLock)) end end)
+    pcall(function() if configUI.themeDropdown then configUI.themeDropdown:Select(currentTheme) end end)
+    pcall(function() if configUI.bgDropdown then configUI.bgDropdown:Select(currentBackground) end end)
+    if type(data.BackgroundAnimation) == "string" then
+        pcall(function() if configUI.bgAnimDropdown then configUI.bgAnimDropdown:Select(data.BackgroundAnimation) end end)
+    end
+    pcall(function() if configUI.bgSlider then configUI.bgSlider:Set(bgTransparency) end end)
+    pcall(function() if configUI.autoLoadToggle then configUI.autoLoadToggle:Set(configAutoLoad) end end)
+    if type(data.CustomLineColorHex) == "string" then
+        pcall(function()
+            local c = Color3.fromHex(data.CustomLineColorHex)
+            ESPSettings.CustomLineColor = c
+            if espColorPicker and espColorPicker.Update then espColorPicker:Update(c) end
+        end)
+    end
+    if type(data.Toggles) == "table" and data.Toggles.InfiniteJump ~= nil then
+        setInfiniteJump(data.Toggles.InfiniteJump, false)
+        pcall(function()
+            if infiniteJumpToggle then infiniteJumpToggle:Set(infiniteJumpEnabled) end
+        end)
+    end
+    return true
+end
+
+local function readConfig(name)
+    local path = configPath(name)
+    local ok, data = pcall(function() return readfile and HttpService:JSONDecode(readfile(path)) end)
+    if ok and type(data) == "table" then return data end
+    return nil
+end
+
+-- ===== NATIVE WINDUI CONFIG (Flag-based) =====
+-- Every Toggle/Slider/Dropdown/Input/Keybind/Colorpicker with a Flag is saved
+-- by WindUI itself to: WindUI/<Window.Folder>/config/<name>.json
+local NativeConfigManager = (type(Window) == "table" and type(Window.ConfigManager) == "table") and Window.ConfigManager or nil
+local NATIVE_CONFIG_DIR = "WindUI/" .. EXEC_DIR .. "/config"
+
+local function nativeConfigPath(name)
+    local safe = tostring(name):gsub("[\\/:*?\"<>|]", "_")
+    return NATIVE_CONFIG_DIR .. "/" .. safe .. ".json"
+end
+
+local function nativeConfigExists(name)
+    return isfile ~= nil and isfile(nativeConfigPath(name)) == true
+end
+
+local function nativeCreateConfig(name, autoLoad)
+    if not NativeConfigManager then return nil end
+    local ok, cfg = pcall(function() return NativeConfigManager:CreateConfig(tostring(name), autoLoad == true) end)
+    if ok and type(cfg) == "table" then return cfg end
+    return nil
+end
+
+local lastNativeSaveError = nil
+local function nativeSaveConfig(name)
+    local cfg = nativeCreateConfig(name, configAutoLoad)
+    if not cfg then lastNativeSaveError = "ConfigManager unavailable" return false end
+    pcall(function() cfg:SetAutoLoad(configAutoLoad) end)
+    local ok, result = pcall(function() return cfg:Save() end)
+    if not ok then lastNativeSaveError = tostring(result) return false end
+    if result == false then lastNativeSaveError = "Save returned false" return false end
+    return true
+end
+
+local function nativeLoadConfig(name)
+    if not nativeConfigExists(name) then return false end
+    local cfg = nativeCreateConfig(name, false)
+    if not cfg then return false end
+    local ok, result = pcall(function() return cfg:Load() end)
+    return ok and result ~= false
+end
+
+local function nativeDeleteConfig(name)
+    if not NativeConfigManager then return false end
+    local ok, result = pcall(function() return NativeConfigManager:DeleteConfig(tostring(name)) end)
+    return ok and result == true
+end
+
+local function nativeAllConfigNames()
+    local names = {}
+    if NativeConfigManager then
+        pcall(function()
+            for _, name in ipairs(NativeConfigManager:AllConfigs()) do
+                table.insert(names, tostring(name))
+            end
+        end)
+    end
+    if #names == 0 then
+        pcall(function()
+            if listfiles and isfolder and isfolder(NATIVE_CONFIG_DIR) then
+                for _, file in ipairs(listfiles(NATIVE_CONFIG_DIR)) do
+                    local name = file:match("([^\\/]+)%.json$")
+                    if name then table.insert(names, name) end
+                end
+            end
+        end)
+    end
+    return names
+end
+
+-- Load a config: direct Flag serializer first, then WindUI native,
+-- then fall back to the legacy JSON for configs saved before this fix.
+local oursLoadConfig
+local function applyLoadedConfig(name)
+    if oursLoadConfig(name) then return true end
+    if nativeLoadConfig(name) then return true end
+    local data = readConfig(name)
+    if data then return applyConfigData(data) == true end
+    return false
+end
+
+-- Direct serializer: reads every flagged element from Window.PendingFlags and
+-- writes the native config file ourselves. This bypasses WindUI's Save() loop,
+-- where one bad element parser silently kills the whole save (no file written).
+local function flaggedElementCount()
+    local n = 0
+    if type(Window) == "table" and type(Window.PendingFlags) == "table" then
+        for _ in pairs(Window.PendingFlags) do n += 1 end
+    end
+    return n
+end
+
+local function oursSaveConfig(name)
+    if not writefile then return false, "writefile unavailable", 0 end
+    local pending = (type(Window) == "table" and type(Window.PendingFlags) == "table") and Window.PendingFlags or {}
+    local elements, saved, errors = {}, 0, {}
+    for flag, el in pairs(pending) do
+        local ok, err = pcall(function()
+            local entry = { __type = el.__type }
+            if el.__type == "Toggle" then
+                entry.value = el.Value == true
+            elseif el.__type == "Slider" then
+                entry.value = type(el.Value) == "table" and tonumber(el.Value.Default) or tonumber(el.Value)
+            elseif el.__type == "Colorpicker" then
+                entry.value = (typeof(el.Default) == "Color3") and el.Default:ToHex() or tostring(el.Default)
+                entry.transparency = tonumber(el.Transparency) or 0
+            else
+                entry.value = el.Value
+            end
+            elements[tostring(flag)] = entry
+        end)
+        if ok then saved += 1 else table.insert(errors, tostring(flag) .. ": " .. tostring(err)) end
+    end
+    if saved == 0 then return false, "no flagged elements registered", 0 end
+    pcall(function()
+        if isfolder and makefolder and not isfolder(NATIVE_CONFIG_DIR) then makefolder(NATIVE_CONFIG_DIR) end
+    end)
+    local data = { __version = "1.2-ours", __elements = elements, __autoload = configAutoLoad == true, __custom = {} }
+    local ok, content = pcall(function() return HttpService:JSONEncode(data) end)
+    if not ok then return false, "JSON encode failed: " .. tostring(content), saved end
+    local wok, werr = pcall(function() writefile(nativeConfigPath(name), content) end)
+    if not wok then return false, "writefile failed: " .. tostring(werr), saved end
+    if #errors > 0 then return true, "saved " .. saved .. " (errors: " .. table.concat(errors, "; ") .. ")", saved end
+    return true, "saved " .. saved .. " flagged elements", saved
+end
+
+oursLoadConfig = function(name)
+    local path = nativeConfigPath(name)
+    if not (isfile and readfile and isfile(path)) then return false end
+    local ok, data = pcall(function() return HttpService:JSONDecode(readfile(path)) end)
+    if not ok or type(data) ~= "table" then return false end
+    local elements = type(data.__elements) == "table" and data.__elements or data
+    local pending = (type(Window) == "table" and type(Window.PendingFlags) == "table") and Window.PendingFlags or {}
+    for flag, entry in pairs(elements) do
+        local el = pending[flag]
+        if el and type(entry) == "table" then
+            pcall(function()
+                local t = entry.__type or el.__type
+                if t == "Toggle" then
+                    if el.Set then el:Set(entry.value == true) end
+                elseif t == "Slider" then
+                    if el.Set then el:Set(tonumber(entry.value)) end
+                elseif t == "Dropdown" then
+                    if el.Select then el:Select(entry.value) end
+                elseif t == "Colorpicker" then
+                    if el.Update then el:Update(Color3.fromHex(tostring(entry.value)), entry.transparency)
+                    elseif el.Set then el:Set(Color3.fromHex(tostring(entry.value))) end
+                else
+                    if el.Set then el:Set(entry.value) end
+                end
+            end)
+        end
+    end
+    return true
+end
+
+local function saveConfigFile(name, overwrite)
+    if not writefile then return false, "writefile unavailable" end
+    local path = configPath(name)
+    local exists = (isfile and isfile(path)) or nativeConfigExists(name)
+    if exists and not overwrite then return false, "Already exists - use Overwrite" end
+    -- Primary: our direct serializer (same file/format as WindUI native)
+    local oursOk, oursMsg = oursSaveConfig(name)
+    -- Also try WindUI native save (harmless if its parser loop fails)
+    local nativeOk = false
+    if not oursOk then nativeOk = nativeSaveConfig(name) end
+    -- Backup/fallback: legacy JSON (also loads configs saved before Flags existed)
+    local legacyOk = pcall(function() writefile(path, HttpService:JSONEncode(collectConfigData())) end)
+    if oursOk then return true, "Saved " .. name .. " (" .. tostring(oursMsg) .. ")" end
+    if nativeOk then return true, "Saved " .. name .. " (native)" end
+    if legacyOk then return true, "Saved " .. name .. " (legacy only) | direct: " .. tostring(oursMsg) .. " | native: " .. tostring(lastNativeSaveError) end
+    return false, "Save failed | direct: " .. tostring(oursMsg) .. " | native: " .. tostring(lastNativeSaveError)
+end
+
+local function saveAutoLoadState()
+    if not writefile then return false end
+    return pcall(function()
+        writefile(CONFIG_AUTOLOAD_FILE, HttpService:JSONEncode({ Enabled = configAutoLoad, Name = selectedConfigName }))
+    end)
+end
+
+local updateConfigStatus
+
+local function refreshConfigDropdown()
+    local seen, names = {}, {}
+    local function addName(name)
+        if type(name) == "string" and name ~= "" and not seen[name] then
+            seen[name] = true
+            table.insert(names, name)
+        end
+    end
+    for _, name in ipairs(nativeAllConfigNames()) do addName(name) end
+    pcall(function()
+        if listfiles and isfolder and isfolder(CONFIG_DIR) then
+            for _, file in ipairs(listfiles(CONFIG_DIR)) do
+                local name = file:match("([^\\/]+)%.json$")
+                if name then addName(name) end
+            end
+        end
+    end)
+    table.sort(names)
+
+    pcall(function()
+        if ConfigListDropdown then ConfigListDropdown:Destroy() end
+    end)
+
+    ConfigListDropdown = ConfigStuff:Dropdown({
+        Title = "Config Files",
+        Desc = "Select an existing saved config",
+        Values = names,
+        Value = selectedConfigName,
+        Callback = function(value)
+            if type(value) == "string" and value ~= "" then
+                selectedConfigName = value
+                saveAutoLoadState()
+                if updateConfigStatus then updateConfigStatus() end
+            end
+        end
+    })
+    return names
+end
+
+updateConfigStatus = function()
+    local count = #nativeAllConfigNames()
+    pcall(function()
+        if listfiles and isfolder and isfolder(CONFIG_DIR) then
+            local legacy = 0
+            for _, file in ipairs(listfiles(CONFIG_DIR)) do
+                if file:match("%.json$") then legacy += 1 end
+            end
+            count = math.max(count, legacy)
+        end
+    end)
+    pcall(function()
+        ConfigStatusParagraph:SetDesc(
+            "Name: " .. tostring(selectedConfigName) .. "\n" ..
+            "File: " .. nativeConfigPath(selectedConfigName) .. "\n" ..
+            "Engine: " .. (NativeConfigManager and "WindUI ConfigManager (Flag)" or "Legacy JSON") .. "\n" ..
+            "Flagged elements: " .. flaggedElementCount() .. "\n" ..
+            "Saved configs: " .. count .. "\n" ..
+            "Auto Load: " .. (configAutoLoad and "On" or "Off")
+        )
+    end)
+end
+
+ConfigStuff:Paragraph({
+    Title = "Config Guide",
+    Desc = "1. Type a name in Name Config\n2. Press Save Config, or Overwrite Config to replace it\n3. Press Refresh Config List after saving\n4. Pick a config from Config Files and press Load Config\n5. Turn on Auto Load Config to load it on the next execute\nSaves every Flagged toggle/slider/dropdown/input/keybind/colorpicker. Player-name dropdowns, Equip Glove and one-time buttons are not saved."
+})
+
+configUI.nameInput = ConfigStuff:Input({
+    Title = "Name Config",
+    Desc = "Name used by Save / Overwrite / Delete / Load",
+    Value = selectedConfigName,
+    Placeholder = "Default",
+    TextDisappear = true,
+    Callback = function(value)
+        if type(value) == "string" and value ~= "" then
+            selectedConfigName = value
+            saveAutoLoadState()
+            updateConfigStatus()
+        end
+    end
+})
+
+ConfigStuff:Button({
+    Title = "Refresh Config List",
+    Desc = "Re-scan the configs folder and update the dropdown",
+    Callback = function()
+        local names = refreshConfigDropdown()
+        updateConfigStatus()
+        notify("Config", "Found " .. #names .. " config(s)")
+    end
+})
+
+ConfigStuff:Button({
+    Title = "Save Config",
+    Callback = function()
+        local ok, msg = saveConfigFile(selectedConfigName, false)
+        notify("Config", msg, not ok)
+        refreshConfigDropdown()
+        updateConfigStatus()
+    end
+})
+
+ConfigStuff:Button({
+    Title = "Overwrite Config",
+    Desc = "Replaces the selected config after confirmation",
+    Callback = function()
+        local popup
+        popup = WindUI:Popup({
+            Title = "Important Message",
+            Icon = "alert",
+            Content = "Overwrite config '" .. tostring(selectedConfigName) .. "'? All saved settings for that name will be replaced.",
+            Buttons = {
+                {
+                    Title = "Continue",
+                    Icon = "arrow-right",
+                    Variant = "Primary",
+                    Callback = function()
+                        local ok, msg = saveConfigFile(selectedConfigName, true)
+                        notify("Config", msg, not ok)
+                        refreshConfigDropdown()
+                        updateConfigStatus()
+                        pcall(function() popup:Close() end)
+                    end
+                },
+                {
+                    Title = "Cancel",
+                    Icon = "x",
+                    Variant = "Secondary",
+                    Callback = function()
+                        notify("Config", "Overwrite cancelled")
+                        pcall(function() popup:Close() end)
+                    end
+                }
+            }
+        })
+    end
+})
+
+ConfigStuff:Button({
+    Title = "Delete Config",
+    Callback = function()
+        local deletedName = selectedConfigName
+        local nativeDeleted = nativeDeleteConfig(deletedName)
+        local legacyDeleted = false
+        if delfile and isfile and isfile(configPath(deletedName)) then
+            legacyDeleted = pcall(function() delfile(configPath(deletedName)) end) == true
+        end
+        local oursDeleted = false
+        if delfile and isfile and isfile(nativeConfigPath(deletedName)) then
+            oursDeleted = pcall(function() delfile(nativeConfigPath(deletedName)) end) == true
+        end
+        if nativeDeleted or legacyDeleted or oursDeleted then
+            if configAutoLoad then
+                configAutoLoad = false
+                saveAutoLoadState()
+                pcall(function() if configUI.autoLoadToggle then configUI.autoLoadToggle:Set(false) end end)
+            end
+            notify("Config", "Deleted " .. deletedName)
+        else
+            notify("Config", "Config not found: " .. deletedName, true)
+        end
+        refreshConfigDropdown()
+        updateConfigStatus()
+    end
+})
+
+ConfigStuff:Button({
+    Title = "Load Config",
+    Callback = function()
+        local ok = applyLoadedConfig(selectedConfigName)
+        updateConfigStatus()
+        notify("Config", ok and ("Loaded " .. selectedConfigName) or ("Config not found: " .. selectedConfigName), not ok)
+    end
+})
+
+configUI.autoLoadToggle = ConfigStuff:Toggle({
+    Title = "Auto Load Config",
+    Desc = "Load the selected config automatically on execute",
+    Value = configAutoLoad,
+    Callback = function(state)
+        configAutoLoad = state
+        local saved = saveAutoLoadState()
+        if NativeConfigManager and nativeConfigExists(selectedConfigName) then
+            local cfg = nativeCreateConfig(selectedConfigName, state)
+            if cfg then
+                pcall(function() cfg:SetAutoLoad(state) end)
+                pcall(function() cfg:Save() end)
+            end
+        end
+        updateConfigStatus()
+        notify("Config",
+            not saved and "Could not save auto load setting"
+            or (state and "Auto load enabled for " .. selectedConfigName or "Auto load disabled"),
+            not saved)
+    end
+})
+
+refreshConfigDropdown()
+updateConfigStatus()
+if configAutoLoad then
+    task.defer(function()
+        if applyLoadedConfig(selectedConfigName) then
+            notify("Config", "Auto-loaded " .. selectedConfigName)
+        else
+            notify("Config", "Auto-load file not found: " .. selectedConfigName, true)
+        end
+    end)
+end
+end -- SETTINGS TAB
+
+-- ============ CHANGELOGS TAB ============
+do -- CHANGELOGS TAB
+    local ChangelogSection = ChangelogsTab:Section({ Title = "Changelogs", Opened = true })
+
+    local function rgbStr(c)
+        return string.format("rgb(%d,%d,%d)", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
+    end
+    local greenTag = rgbStr(COLOR_GREEN)
+    local grayTag = rgbStr(Color3.fromRGB(170, 170, 170))
+    local lightGreenTag = rgbStr(COLOR_LIGHT_GREEN)
+    local yellowTag = rgbStr(COLOR_YELLOW)
+
+    local function colorChangelogLines(lines)
+        local out = {}
+        for _, line in ipairs(lines) do
+            local tag = string.sub(line, 1, 3) == "[x]" and yellowTag or lightGreenTag
+            table.insert(out, '<font color="' .. tag .. '">' .. line .. "</font>")
+        end
+        return out
+    end
+
+    local changelog131Lines = {
+        "[x] Fixed Script Having NoSession Error",
+        "[x] Fixed Auto Collect Items Stuff",
+        "[x] Fixed WalkSpeed Changer Stuff",
+        "[+] Added 8 More Backgrounds",
+    }
+
+    ChangelogSection:Paragraph({
+        Title = 'Version: 1.3.1 <font color="' .. greenTag .. '">(Current)</font>',
+        Desc = table.concat(colorChangelogLines(changelog131Lines), "\n"),
+        Image = "rbxassetid://15315284749",
+        ImageSize = 50,
+    })
+
+    local changelogLines = {
+        "[+] Released Script",
+        "[+] Added Info Tab With 20 Features",
+        "[+] Added Main Tab With 23 Features",
+        "[+] Added ESP Tab With 26 Features",
+        "[+] Added Items Tab With 28 Features",
+        "[+] Added Combat Tab With 18 Features",
+        "[+] Added Experimental Tab With 7 Features",
+        "[+] Added Safety Tab With 10 Features",
+        "[+] Added Settings Tab With 69 Features",
+        "[+] Added Changelogs Tab With 1 Feature",
+    }
+    ChangelogSection:Paragraph({
+        Title = 'Version: 1.0.0 <font color="' .. grayTag .. '">(Previous)</font>',
+        Desc = table.concat(colorChangelogLines(changelogLines), "\n"),
+        Image = "rbxassetid://15315284749",
+        ImageSize = 50,
+    })
+end -- CHANGELOGS TAB
